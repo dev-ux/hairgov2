@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, FlatList, Image, TouchableOpacity, ActivityIndicator, RefreshControl, Dimensions, StyleSheet } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, Dimensions, StyleSheet } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
@@ -85,31 +86,7 @@ const HairstylesScreen = () => {
       onPress={() => console.log('Hairstyle selected:', item.name)}
     >
       <View style={styles.hairstyleImageContainer}>
-        {item.photo ? (
-          (() => {
-            const formattedUrl = formatImageUrl(item.photo);
-            console.log('=== DEBUG COIFFURE ===');
-            console.log('Nom:', item.name);
-            console.log('Photo originale:', item.photo);
-            console.log('URL formatée:', formattedUrl);
-            console.log('========================');
-            return (
-              <Image 
-                source={{ uri: formattedUrl || item.photo }} 
-                style={styles.hairstyleImage} 
-                resizeMode="cover" 
-                onError={(e) => {
-                  console.log('Erreur de chargement de l\'image hairstyle:', item.name, e);
-                  console.log('URL tentée:', formattedUrl);
-                }}
-              />
-            );
-          })()
-        ) : (
-          <View style={[styles.defaultImageContainer, { backgroundColor: colors.surface }]}>
-            <Ionicons name="image-outline" size={40} color={colors.textSecondary} />
-          </View>
-        )}
+        <AppImage uri={formatImageUrl(item.photo) || item.photo} style={styles.hairstyleImage} />
       </View>
       
       <View style={styles.hairstyleInfo}>

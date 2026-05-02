@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  Image,
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
@@ -21,6 +20,7 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../contexts/ThemeContext';
+import { AppImage } from '../components/AppImage';
 
 const API_BASE_URL = 'https://hairgov2.onrender.com';
 const { width, height } = Dimensions.get('window');
@@ -137,13 +137,7 @@ const HairstylesGalleryScreen = () => {
           onPress={() => item.photo && setZoomItem(item)}
           activeOpacity={1}
         >
-          {item.photo ? (
-            <Image source={{ uri: item.photo }} style={styles.cardImage} resizeMode="cover" />
-          ) : (
-            <View style={[styles.cardImage, styles.cardPlaceholder, { backgroundColor: colors.input }]}>
-              <Ionicons name="cut-outline" size={36} color={colors.textSecondary} />
-            </View>
-          )}
+          <AppImage uri={item.photo} style={styles.cardImage} />
           <LinearGradient
             colors={['transparent', 'rgba(0,0,0,0.72)']}
             style={styles.cardGradient}
@@ -400,13 +394,7 @@ const HairstylesGalleryScreen = () => {
       >
         <View style={styles.modalOverlay}>
           <TouchableOpacity style={styles.modalBg} activeOpacity={1} onPress={() => setZoomItem(null)}>
-            {zoomItem?.photo && (
-              <Image
-                source={{ uri: zoomItem.photo }}
-                style={styles.modalImage}
-                resizeMode="contain"
-              />
-            )}
+            <AppImage uri={zoomItem?.photo} style={styles.modalImage} resizeMode="contain" />
           </TouchableOpacity>
 
           {/* Modal info bar */}

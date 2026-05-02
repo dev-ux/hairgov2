@@ -5,13 +5,13 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  Image,
   ActivityIndicator,
   SafeAreaView,
   Dimensions,
   ScrollView,
   TextInput,
 } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -114,25 +114,16 @@ export default function AllSalonsScreen(): React.ReactElement {
   const [salons, setSalons] = useState<ExtendedSalon[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('recommended');
   const [maxPrice, setMaxPrice] = useState('');
   const [venueType, setVenueType] = useState('all');
   const [selectedServices, setSelectedServices] = useState<Record<string, string>>({});
-  
+
   type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'AllSalons'>;
   const navigation = useNavigation<NavigationProp>();
   const { colors } = useTheme();
-  const defaultSalonImage = require('../assets/url_de_l_image_1.jpg');
-  
-  const handleImageError = (salonId: string) => {
-    console.log(`Erreur de chargement de l'image pour le salon ${salonId}, utilisation de l'image par défaut`);
-    setImageErrors(prev => ({
-      ...prev,
-      [salonId]: true
-    }));
-  };
+
 
   const handleServiceSelect = (salonId: string, serviceId: string, time: string) => {
     setSelectedServices(prev => ({
@@ -175,16 +166,7 @@ export default function AllSalonsScreen(): React.ReactElement {
         {photos.map((photo, index) => {
           const imageUrl = getWorkingImageUrl(photo);
           return (
-            <Image
-              key={index}
-              source={imageErrors[`carousel-${index}`] || !imageUrl 
-                ? defaultSalonImage 
-                : { uri: imageUrl }}
-              style={styles.carouselImage}
-              resizeMode="cover"
-              onError={() => setImageErrors(prev => ({ ...prev, [`carousel-${index}`]: true }))}
-              defaultSource={defaultSalonImage}
-            />
+            <AppImage key={index} uri={imageUrl} style={styles.carouselImage} />
           );
         })}
       </ScrollView>

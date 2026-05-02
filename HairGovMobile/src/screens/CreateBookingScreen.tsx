@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  View, 
-  Text, 
-  TouchableOpacity, 
-  FlatList, 
-  Alert, 
-  ActivityIndicator, 
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  FlatList,
+  Alert,
+  ActivityIndicator,
   SafeAreaView,
   StyleSheet,
-  Image,
   Dimensions,
 } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { API_URL } from '../config/constants';
@@ -143,23 +143,7 @@ const CreateBookingScreen = ({ navigation }: any) => {
         onPress={() => handleSalonPress(item)}
       >
         <View style={styles.salonImageContainer}>
-          {imageUrl ? (
-            <Image 
-              source={{ uri: imageUrl }} 
-              style={styles.salonImage}
-              onError={(e) => {
-                console.log('CreateBookingScreen - Image load error:', e.nativeEvent.error);
-                console.log('CreateBookingScreen - Failed URL:', imageUrl);
-              }}
-              onLoad={() => {
-                console.log('CreateBookingScreen - Image loaded successfully:', imageUrl);
-              }}
-            />
-          ) : (
-            <View style={styles.placeholderImage}>
-              <Ionicons name="business-outline" size={40} color="#ccc" />
-            </View>
-          )}
+          <AppImage uri={imageUrl} style={styles.salonImage} />
         </View>
         
         <View style={styles.salonInfo}>

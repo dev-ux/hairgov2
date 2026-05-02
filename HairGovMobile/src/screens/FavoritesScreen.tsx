@@ -1,8 +1,9 @@
 import { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Image, ActivityIndicator, RefreshControl, Alert,
+  ActivityIndicator, RefreshControl, Alert,
 } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -99,13 +100,7 @@ export const FavoritesScreen = () => {
         <View style={styles.cardStripe} />
 
         <View style={styles.avatarWrap}>
-          {photoUri ? (
-            <Image source={{ uri: photoUri }} style={styles.avatar} resizeMode="cover" />
-          ) : (
-            <LinearGradient colors={['#EEF0FF', '#D8D5FF']} style={styles.avatarPlaceholder}>
-              <Ionicons name="person" size={26} color="#6C63FF" />
-            </LinearGradient>
-          )}
+          <AppImage uri={photoUri} style={styles.avatar} />
         </View>
 
         <View style={styles.info}>
@@ -150,13 +145,7 @@ export const FavoritesScreen = () => {
         <View style={[styles.cardStripe, { backgroundColor: '#FF9800' }]} />
 
         <View style={styles.avatarWrap}>
-          {photoUri ? (
-            <Image source={{ uri: photoUri }} style={styles.avatar} resizeMode="cover" />
-          ) : (
-            <LinearGradient colors={['#FFF3E0', '#FFE0B2']} style={styles.avatarPlaceholder}>
-              <Ionicons name="storefront" size={26} color="#FF9800" />
-            </LinearGradient>
-          )}
+          <AppImage uri={photoUri} style={styles.avatar} />
         </View>
 
         <View style={styles.info}>
@@ -196,13 +185,7 @@ export const FavoritesScreen = () => {
         <View style={[styles.cardStripe, { backgroundColor: '#E91E8C' }]} />
 
         <View style={styles.avatarWrap}>
-          {photoUri ? (
-            <Image source={{ uri: photoUri }} style={styles.avatar} resizeMode="cover" />
-          ) : (
-            <LinearGradient colors={['#FCE4EC', '#F8BBD0']} style={styles.avatarPlaceholder}>
-              <Ionicons name="color-wand" size={26} color="#E91E8C" />
-            </LinearGradient>
-          )}
+          <AppImage uri={photoUri} style={styles.avatar} />
         </View>
 
         <View style={styles.info}>

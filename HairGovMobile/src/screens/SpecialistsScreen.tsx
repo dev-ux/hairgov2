@@ -5,9 +5,9 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  Image,
   ActivityIndicator
 } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { API_URL } from '../config/constants';
@@ -107,11 +107,7 @@ const SpecialistsScreen = () => {
       }}
     >
       <View style={styles.headerSection}>
-        <Image 
-          source={item.profile_photo ? { uri: item.profile_photo } : require('../assets/url_de_l_image_1.jpg')}
-          style={styles.specialistImage}
-          resizeMode="cover"
-        />
+        <AppImage uri={item.profile_photo} style={styles.specialistImage} />
         <View style={styles.availabilityBadge}>
           <Text style={styles.availabilityText}>
             {item.is_available ? 'Disponible' : 'Occupé'}

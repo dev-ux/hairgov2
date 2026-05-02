@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  FlatList, 
-  TouchableOpacity, 
-  Image, 
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
   ActivityIndicator,
   RefreshControl
 } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -138,16 +138,7 @@ export const HistoryScreen = () => {
     <TouchableOpacity style={[styles.bookingItem, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
       <View style={styles.bookingHeader}>
         <View style={styles.hairdresserInfo}>
-          {item.hairdresser.user.profile_photo ? (
-            <Image 
-              source={{ uri: item.hairdresser.user.profile_photo }} 
-              style={styles.hairdresserAvatar}
-            />
-          ) : (
-            <View style={[styles.defaultAvatar, { backgroundColor: colors.input }]}>
-              <Ionicons name="person" size={20} color={colors.primary} />
-            </View>
-          )}
+          <AppImage uri={item.hairdresser.user.profile_photo} style={styles.hairdresserAvatar} />
           <View style={styles.hairdresserDetails}>
             <Text style={[styles.hairdresserName, { color: colors.text }]}>
               {item.hairdresser.user.full_name}

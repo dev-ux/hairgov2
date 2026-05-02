@@ -3,7 +3,6 @@ import {
     View,
     Text,
     StyleSheet,
-    Image,
     ScrollView,
     TouchableOpacity,
     ActivityIndicator,
@@ -11,6 +10,7 @@ import {
     Platform,
     Dimensions
 } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -311,20 +311,7 @@ const SalonDetailScreen = () => {
                             if (firstPhoto && typeof firstPhoto === 'string') {
                                 try {
                                     const imageUrl = getWorkingImageUrl(firstPhoto);
-                                    return (
-                                        <Image
-                                            source={{ uri: imageUrl, cache: 'reload' }}
-                                            style={styles.mainPhoto}
-                                            resizeMode="cover"
-                                            onError={(e) => {
-                                                console.error('Erreur de chargement de la photo principale:', {
-                                                    error: e.nativeEvent.error,
-                                                    photo: firstPhoto,
-                                                    mappedUrl: imageUrl
-                                                });
-                                            }}
-                                        />
-                                    );
+                                    return <AppImage uri={imageUrl} style={styles.mainPhoto} />;
                                 } catch (error) {
                                     console.error('Erreur dans getWorkingImageUrl:', error);
                                     return null;
@@ -363,24 +350,7 @@ const SalonDetailScreen = () => {
                                     const imageUrl = getWorkingImageUrl(photo);
                                     return (
                                         <View key={index} style={styles.galleryItem}>
-                                            {imageUrl ? (
-                                                <Image
-                                                    source={{ uri: imageUrl, cache: 'reload' }}
-                                                    style={styles.galleryPhoto}
-                                                    resizeMode="cover"
-                                                    onError={(e) => {
-                                                        console.error('Erreur de chargement de la photo de la galerie:', {
-                                                            error: e.nativeEvent.error,
-                                                            photo: photo,
-                                                            mappedUrl: imageUrl
-                                                        });
-                                                    }}
-                                                />
-                                            ) : (
-                                                <View style={[styles.galleryPhoto, { backgroundColor: '#f0f0f0', justifyContent: 'center', alignItems: 'center' }]}>
-                                                    <Ionicons name="image-outline" size={30} color="#999" />
-                                                </View>
-                                            )}
+                                            <AppImage uri={imageUrl} style={styles.galleryPhoto} />
                                         </View>
                                     );
                                 } catch (error) {

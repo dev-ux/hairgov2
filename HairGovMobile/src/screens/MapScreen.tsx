@@ -5,9 +5,9 @@ import {
   Text,
   ActivityIndicator,
   TouchableOpacity,
-  Image,
   Dimensions,
 } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MapView, { Marker, Region, PROVIDER_DEFAULT } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
@@ -257,17 +257,7 @@ const MapScreen = ({ navigation }: any) => {
 
           <View style={styles.bottomSheetContent}>
             <View style={styles.salonImageWrapper}>
-              {selectedSalon.photos?.[0] && formatImageUrl(selectedSalon.photos[0]) ? (
-                <Image
-                  source={{ uri: formatImageUrl(selectedSalon.photos[0])! }}
-                  style={styles.salonImage}
-                  resizeMode="cover"
-                />
-              ) : (
-                <LinearGradient colors={['#6C63FF22', '#6C63FF44']} style={styles.salonImagePlaceholder}>
-                  <Ionicons name="business" size={36} color="#6C63FF" />
-                </LinearGradient>
-              )}
+              <AppImage uri={formatImageUrl(selectedSalon.photos?.[0])} style={styles.salonImage} />
             </View>
 
             <View style={styles.salonDetails}>

@@ -5,7 +5,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Image,
   Alert,
   Modal,
   TextInput,
@@ -13,6 +12,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -207,13 +207,7 @@ const ProfileScreen = () => {
           {/* Avatar */}
           <View style={styles.avatarSection}>
             <TouchableOpacity style={styles.avatarWrap} onPress={openEditModal}>
-              {profileImageUrlCacheBusted ? (
-                <Image source={{ uri: profileImageUrlCacheBusted }} style={styles.avatar} resizeMode="cover" />
-              ) : (
-                <View style={styles.avatarPlaceholder}>
-                  <Ionicons name="person" size={52} color="#fff" />
-                </View>
-              )}
+              <AppImage uri={profileImageUrlCacheBusted} style={styles.avatar} />
               <View style={styles.avatarEditBadge}>
                 <Ionicons name="camera" size={14} color="#fff" />
               </View>
@@ -288,13 +282,7 @@ const ProfileScreen = () => {
               {/* Photo picker */}
               <View style={styles.photoPickerSection}>
                 <TouchableOpacity style={styles.photoPicker} onPress={handlePhotoOptions}>
-                  {currentPhotoUri ? (
-                    <Image source={{ uri: currentPhotoUri }} style={styles.photoPreview} resizeMode="cover" />
-                  ) : (
-                    <View style={styles.photoPlaceholder}>
-                      <Ionicons name="person" size={44} color="#ccc" />
-                    </View>
-                  )}
+                  <AppImage uri={currentPhotoUri} style={styles.photoPreview} />
                   <View style={styles.photoCameraBadge}>
                     <Ionicons name="camera" size={16} color="#fff" />
                   </View>

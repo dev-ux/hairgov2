@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { API_URL } from '../config/constants';
@@ -50,11 +51,7 @@ const SpecialOffersScreen = () => {
 
   const renderOffer = ({ item }: { item: Offer }) => (
     <TouchableOpacity style={styles.offerCard}>
-      <Image 
-        source={item.image ? { uri: item.image } : require('../assets/url_de_l_image_1.jpg')}
-        style={styles.offerImage}
-        resizeMode="cover"
-      />
+      <AppImage uri={item.image} style={styles.offerImage} />
       <View style={styles.offerContent}>
         <Text style={styles.offerTitle}>{item.title}</Text>
         <Text style={styles.offerDescription} numberOfLines={2}>{item.description}</Text>

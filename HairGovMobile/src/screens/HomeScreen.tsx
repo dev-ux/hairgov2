@@ -6,12 +6,12 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  Image,
   FlatList,
   Dimensions,
   ActivityIndicator,
   StatusBar,
 } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import { useNavigation } from '@react-navigation/native';
@@ -25,7 +25,6 @@ import { useTheme } from '../contexts/ThemeContext';
 import * as Location from 'expo-location';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const defaultSalonImage: number = require('../assets/url_de_l_image_1.jpg');
 const { width } = Dimensions.get('window');
 
 const formatImageUrl = (url: string) => {
@@ -439,12 +438,7 @@ export default function HomeScreen() {
                     activeOpacity={0.92}
                   >
                     <View style={styles.salonImgWrap}>
-                      <Image
-                        source={imgUrl ? { uri: imgUrl } : defaultSalonImage}
-                        style={styles.salonImg}
-                        resizeMode="cover"
-                        defaultSource={defaultSalonImage}
-                      />
+                      <AppImage uri={imgUrl} style={styles.salonImg} />
                       <LinearGradient
                         colors={['transparent', 'rgba(0,0,0,0.4)']}
                         style={styles.salonImgGrad}
@@ -542,13 +536,7 @@ export default function HomeScreen() {
                   onPress={() => navigation.navigate('BarberDetail', { barberId: item.id })}
                   activeOpacity={0.92}
                 >
-                  {item.profile_photo ? (
-                    <Image source={{ uri: item.profile_photo }} style={styles.barberAvatar} resizeMode="cover" />
-                  ) : (
-                    <LinearGradient colors={['#EEF0FF', '#D8D5FF']} style={styles.barberAvatar}>
-                      <Ionicons name="person" size={28} color="#6C63FF" />
-                    </LinearGradient>
-                  )}
+                  <AppImage uri={item.profile_photo} style={styles.barberAvatar} />
                   <View style={styles.barberAvailDot} />
                   <Text style={[styles.barberName, { color: colors.text }]} numberOfLines={1}>
                     {item.full_name}
@@ -677,12 +665,7 @@ export default function HomeScreen() {
               contentContainerStyle={styles.horizontalList}
               renderItem={({ item }) => (
                 <TouchableOpacity style={styles.trendCard} activeOpacity={0.92}>
-                  <Image
-                    source={item.image ? { uri: item.image } : defaultSalonImage}
-                    style={StyleSheet.absoluteFillObject}
-                    resizeMode="cover"
-                    defaultSource={defaultSalonImage}
-                  />
+                  <AppImage uri={item.image} style={StyleSheet.absoluteFillObject} />
                   <LinearGradient
                     colors={['transparent', 'rgba(0,0,0,0.82)']}
                     style={styles.trendGrad}
@@ -747,19 +730,7 @@ export default function HomeScreen() {
                   onPress={() => navigation.navigate('HairstyleDetail', { hairstyleId: item.id })}
                   activeOpacity={0.92}
                 >
-                  {item.photo ? (
-                    <Image
-                      source={{ uri: formatImageUrl(item.photo) ?? '' }}
-                      style={StyleSheet.absoluteFillObject}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <LinearGradient colors={['#EEF0FF', '#D8D5FF']} style={StyleSheet.absoluteFillObject}>
-                      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                        <Ionicons name="cut-outline" size={28} color="#6C63FF" />
-                      </View>
-                    </LinearGradient>
-                  )}
+                  <AppImage uri={formatImageUrl(item.photo)} style={StyleSheet.absoluteFillObject} />
                   <LinearGradient
                     colors={['transparent', 'rgba(0,0,0,0.76)']}
                     style={styles.hairstyleGrad}

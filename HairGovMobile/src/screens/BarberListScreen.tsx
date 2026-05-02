@@ -4,13 +4,13 @@ import {
   Text,
   StyleSheet,
   FlatList,
-  Image,
   TouchableOpacity,
   ActivityIndicator,
   TextInput,
   RefreshControl,
   Dimensions,
 } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -119,13 +119,7 @@ const BarberListScreen: React.FC = () => {
         {/* Avatar */}
         <View style={styles.avatarWrapper}>
           <View style={[styles.avatarRing, { borderColor: item.is_available ? '#4CAF50' : '#ddd' }]}>
-            {photoUri ? (
-              <Image source={{ uri: photoUri }} style={styles.avatar} resizeMode="cover" />
-            ) : (
-              <LinearGradient colors={['#EEF0FF', '#D8D5FF']} style={styles.avatarPlaceholder}>
-                <Ionicons name="person" size={32} color="#6C63FF" />
-              </LinearGradient>
-            )}
+            <AppImage uri={photoUri} style={styles.avatar} />
           </View>
           <View style={[styles.availDot, { backgroundColor: item.is_available ? '#4CAF50' : '#bbb' }]} />
         </View>

@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Image, ActivityIndicator, Dimensions, ScrollView,
+  ActivityIndicator, Dimensions, ScrollView,
 } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -38,7 +39,6 @@ const DIFFICULTY_CONFIG = {
   difficile: { color: '#F44336', bg: '#FFEBEE', label: 'Difficile' },
 };
 
-const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1560069492-856-cc730e8775d5?w=800&q=80';
 
 const TrendingHairstylesScreen = () => {
   const navigation = useNavigation<Nav>();
@@ -103,11 +103,7 @@ const TrendingHairstylesScreen = () => {
       >
         {/* Hero image */}
         <View style={styles.imageWrap}>
-          <Image
-            source={{ uri: item.image || FALLBACK_IMAGE }}
-            style={styles.image}
-            resizeMode="cover"
-          />
+          <AppImage uri={item.image} style={styles.image} />
           <LinearGradient
             colors={['transparent', 'rgba(0,0,0,0.55)']}
             style={styles.imageGradient}

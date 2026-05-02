@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  Image,
   TouchableOpacity,
   ActivityIndicator,
   Animated,
@@ -11,6 +10,7 @@ import {
   StatusBar,
   Share,
 } from 'react-native';
+import { AppImage } from '../components/AppImage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -205,13 +205,7 @@ const HairstyleDetailScreen = () => {
               transform: [{ translateY: imageTranslate }, { scale: imageScale }],
             }}
           >
-            {hairstyle.photo ? (
-              <Image source={{ uri: hairstyle.photo }} style={styles.heroImage} resizeMode="cover" />
-            ) : (
-              <LinearGradient colors={['#6C63FF', '#8B84FF']} style={styles.heroPlaceholder}>
-                <Ionicons name="cut-outline" size={72} color="rgba(255,255,255,0.4)" />
-              </LinearGradient>
-            )}
+            <AppImage uri={hairstyle.photo} style={styles.heroImage} />
           </Animated.View>
           <LinearGradient
             colors={['transparent', 'rgba(0,0,0,0.45)', colors.background]}
