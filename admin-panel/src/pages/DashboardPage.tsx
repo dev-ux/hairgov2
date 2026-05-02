@@ -44,7 +44,7 @@ const STAT_CARDS = (s: Stats) => [
   { label: 'Revenus (FCFA)', value: s.revenue.toLocaleString('fr-FR'), icon: <TrendingUpIcon />,gradient: 'linear-gradient(135deg,#F59E0B,#FCD34D)', light: '#FFFBEB' },
 ];
 
-const ICON_MAP: Record<string, React.FC<{ size?: number; color?: string }>> = {
+const ICON_MAP: Record<string, React.FC<any>> = {
   'clock':           Clock,
   'check-circle':    CheckCircle2,
   'check-circle-2':  CheckCircle2,
