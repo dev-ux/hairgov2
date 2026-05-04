@@ -6,7 +6,12 @@
       }
     },
     "android": {
-      "package": "com.marvinj0r.hairgov2"
+      "package": "com.marvinj0r.scizz",
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyDl4Lsf5gdXUIeBujjG4fIXvrBsQ0eXzZE"
+        }
+      }
     }
   }
 }
