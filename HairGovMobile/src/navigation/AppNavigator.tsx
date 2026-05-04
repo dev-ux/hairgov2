@@ -194,13 +194,13 @@ export const AppNavigator = () => {
           component={Onboarding3} 
           options={{ animation: 'fade' }}
         />
-        <Stack.Screen 
-          name="Home" 
-          component={MainTabs} 
-          options={{ 
+        <Stack.Screen
+          name="Main"
+          component={MainTabs}
+          options={{
             headerShown: false,
             animation: 'fade'
-          }} 
+          }}
         />
         <Stack.Screen 
           name="Login" 

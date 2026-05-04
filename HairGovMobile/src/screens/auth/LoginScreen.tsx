@@ -39,7 +39,7 @@ const LoginScreen = () => {
         const userData = await AsyncStorage.getItem('userData');
         const parsed = userData ? JSON.parse(userData) : null;
         setTimeout(() => {
-          navigation.replace(parsed?.user_type === 'hairdresser' ? 'BarberHome' : 'Home');
+          navigation.replace(parsed?.user_type === 'hairdresser' ? 'BarberHome' : 'Main');
         }, 100);
       } else {
         setLocalError('Identifiants incorrects');
