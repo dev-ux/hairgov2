@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -237,12 +237,9 @@ const MapScreen = ({ navigation }: any) => {
               onPress={() => handleSalonMarkerPress(salon)}
             >
               <View style={[styles.markerContainer, isSelected && styles.markerContainerSelected]}>
-                <LinearGradient
-                  colors={isSelected ? ['#FF6B6B', '#FF4444'] : ['#6C63FF', '#8B84FF']}
-                  style={styles.markerGradient}
-                >
+                <View style={[styles.markerDot, isSelected && styles.markerDotSelected]}>
                   <Ionicons name="cut" size={isSelected ? 18 : 14} color="#fff" />
-                </LinearGradient>
+                </View>
                 {isSelected && <View style={styles.markerArrow} />}
               </View>
             </Marker>
@@ -306,10 +303,15 @@ const MapScreen = ({ navigation }: any) => {
 
       {/* Salon count pill */}
       {!selectedSalon && salons.length > 0 && (
-        <View style={styles.countPill}>
+        <TouchableOpacity
+          style={styles.countPill}
+          onPress={() => navigation.navigate('AllSalons')}
+          activeOpacity={0.8}
+        >
           <Ionicons name="business-outline" size={14} color="#6C63FF" />
-          <Text style={styles.countPillText}>{salons.length} salons</Text>
-        </View>
+          <Text style={styles.countPillText}>{salons.length} salon{salons.length > 1 ? 's' : ''}</Text>
+          <Ionicons name="chevron-forward" size={13} color="#6C63FF" />
+        </TouchableOpacity>
       )}
     </View>
   );
@@ -358,19 +360,23 @@ const styles = StyleSheet.create({
   markerContainerSelected: {
     transform: [{ scale: 1.2 }],
   },
-  markerGradient: {
+  markerDot: {
     width: 36,
     height: 36,
     borderRadius: 18,
+    backgroundColor: '#6C63FF',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
     borderColor: '#fff',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.3,
     shadowRadius: 4,
     elevation: 5,
+  },
+  markerDotSelected: {
+    backgroundColor: '#FF4444',
   },
   markerArrow: {
     width: 0,
