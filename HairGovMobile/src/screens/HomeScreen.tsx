@@ -572,7 +572,7 @@ export default function HomeScreen() {
         </View>
 
         {/* ══════════════════════ CARTE DES SALONS ══════════════════════ */}
-        <View style={styles.section}>
+        {/* <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <View>
               <Text style={[styles.sectionTitle, { color: colors.text }]}>Carte des salons</Text>
@@ -631,7 +631,7 @@ export default function HomeScreen() {
               </View>
             </LinearGradient>
           </TouchableOpacity>
-        </View>
+        </View> */}
 
         {/* ═══════════════════════ TENDANCES ═══════════════════════ */}
         <View style={styles.section}>
