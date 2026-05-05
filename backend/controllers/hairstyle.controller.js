@@ -32,7 +32,7 @@ if (!fs.existsSync(uploadDir)) {
 // Ajouter une nouvelle coiffure
 exports.addHairstyle = async (req, res) => {
   try {
-    const { name, description, estimated_duration, category, is_active } = req.body;
+    const { name, description, price, estimated_duration, category, is_active } = req.body;
     let photoUrl = '';
 
     // Gestion de l'upload de la photo avec Cloudinary
@@ -85,19 +85,20 @@ exports.addHairstyle = async (req, res) => {
     }
 
     const queryText = `
-      INSERT INTO hairstyles 
-        (id, name, description, photo, estimated_duration, category, is_active, created_at, updated_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+      INSERT INTO hairstyles
+        (id, name, description, photo, price, estimated_duration, category, is_active, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
       RETURNING *
     `;
 
     const values = [
-      uuidv4(), // Générer un nouvel ID
-      name, 
-      description, 
-      photoUrl, 
-      estimated_duration, 
-      category, 
+      uuidv4(),
+      name,
+      description,
+      photoUrl,
+      parseFloat(price) || 0,
+      estimated_duration,
+      category,
       is_active === 'true' || is_active === true
     ];
 
@@ -121,20 +122,21 @@ exports.addHairstyle = async (req, res) => {
 // Ajouter une coiffure temporairement sans authentification
 exports.addHairstyleTemp = async (req, res) => {
   try {
-    const { name, description, photo, estimated_duration, category, is_active } = req.body;
+    const { name, description, photo, price, estimated_duration, category, is_active } = req.body;
 
     const queryText = `
-      INSERT INTO hairstyles 
-        (id, name, description, photo, estimated_duration, category, is_active, created_at, updated_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+      INSERT INTO hairstyles
+        (id, name, description, photo, price, estimated_duration, category, is_active, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
       RETURNING *
     `;
 
     const values = [
-      require('uuid').v4(), // Générer un nouvel ID
+      require('uuid').v4(),
       name,
       description,
-      photo, // Utiliser la photo fournie directement
+      photo,
+      parseFloat(price) || 0,
       estimated_duration,
       category,
       is_active === 'true' || is_active === true
@@ -442,6 +444,7 @@ exports.getHairstyles = async (req, res) => {
       name: h.name,
       description: h.description,
       photo: h.photo,
+      price: parseFloat(h.price) || 0,
       estimated_duration: h.estimated_duration,
       category: h.category,
       is_active: h.is_active,

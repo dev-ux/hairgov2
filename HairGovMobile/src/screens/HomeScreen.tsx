@@ -10,7 +10,13 @@ import {
   Dimensions,
   ActivityIndicator,
   StatusBar,
+  Modal,
+  KeyboardAvoidingView,
+  Platform,
+  Alert,
+  Image,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { AppImage } from '../components/AppImage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
@@ -86,7 +92,7 @@ interface Trend {
   trending_score: number;
 }
 
-interface UserData { full_name: string }
+interface UserData { full_name: string; user_type?: string; }
 
 interface Hairdresser {
   id: string;
@@ -126,6 +132,16 @@ export default function HomeScreen() {
   const [user, setUser] = useState<UserData | null>(null);
   const [currentPromoIndex, setCurrentPromoIndex] = useState(0);
   const promoFlatListRef = useRef<FlatList>(null);
+
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formName, setFormName] = useState('');
+  const [formPrice, setFormPrice] = useState('');
+  const [formDuration, setFormDuration] = useState('');
+  const [formCategory, setFormCategory] = useState('');
+  const [formPhoto, setFormPhoto] = useState<string | null>(null);
+
+  const isAdmin = user?.user_type === 'admin';
 
   const promotions = [
     { id: '1', title: 'Jour Spécial', subtitle: '30% OFF', description: 'Bénéficiez d\'une réduction sur chaque service. Valable aujourd\'hui uniquement !', color1: '#6C63FF', color2: '#8B84FF' },
@@ -169,6 +185,98 @@ export default function HomeScreen() {
         setNearbySalons(withDist.filter((s) => s.distance! < 50 && s.distance !== Infinity).sort((a, b) => a.distance! - b.distance!).slice(0, 5));
       }
     } catch { /* silent */ }
+  };
+
+  const pickHairstylePhoto = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission refusée', 'Accès à la galerie requis.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [3, 4],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) setFormPhoto(result.assets[0].uri);
+  };
+
+  const resetForm = () => {
+    setFormName('');
+    setFormPrice('');
+    setFormDuration('');
+    setFormCategory('');
+    setFormPhoto(null);
+  };
+
+  const handleAddHairstyle = async () => {
+    if (!formName.trim() || !formDuration.trim()) {
+      Alert.alert('Champs requis', 'Le nom et la durée sont obligatoires.');
+      return;
+    }
+    try {
+      setSubmitting(true);
+      const token = await AsyncStorage.getItem('userToken');
+      const formData = new FormData();
+      formData.append('name', formName.trim());
+      formData.append('price', formPrice || '0');
+      formData.append('estimated_duration', formDuration);
+      formData.append('category', formCategory.trim() || 'général');
+      formData.append('is_active', 'true');
+      if (formPhoto) {
+        const fileName = formPhoto.split('/').pop() || 'photo.jpg';
+        const fileType = fileName.endsWith('.png') ? 'image/png' : 'image/jpeg';
+        formData.append('photo', { uri: formPhoto, name: fileName, type: fileType } as any);
+      }
+      const res = await fetch(`${API_URL}/hairstyles`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setHairstyles((prev) => [data.data, ...(prev ?? [])]);
+        setShowAddModal(false);
+        resetForm();
+      } else {
+        Alert.alert('Erreur', data.message || 'Impossible d\'ajouter la coiffure.');
+      }
+    } catch {
+      Alert.alert('Erreur', 'Connexion impossible.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteHairstyle = (item: Hairstyle) => {
+    Alert.alert(
+      'Supprimer',
+      `Supprimer "${item.name}" ?`,
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const token = await AsyncStorage.getItem('userToken');
+              const res = await fetch(`${API_URL}/hairstyles/${item.id}`, {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${token}` },
+              });
+              if (res.ok) {
+                setHairstyles((prev) => (prev ?? []).filter((h) => h.id !== item.id));
+              } else {
+                Alert.alert('Erreur', 'Impossible de supprimer la coiffure.');
+              }
+            } catch {
+              Alert.alert('Erreur', 'Connexion impossible.');
+            }
+          },
+        },
+      ]
+    );
   };
 
   useEffect(() => {
@@ -704,13 +812,23 @@ export default function HomeScreen() {
               <Text style={[styles.sectionTitle, { color: colors.text }]}>Nos Coiffures</Text>
               <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>Découvrez notre collection</Text>
             </View>
-            <TouchableOpacity
-              style={[styles.seeAllBtn, { borderColor: colors.border }]}
-              onPress={() => navigation.navigate('HairstylesGallery')}
-            >
-              <Text style={[styles.seeAllText, { color: '#6C63FF' }]}>Galerie</Text>
-              <Ionicons name="arrow-forward" size={12} color="#6C63FF" />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {isAdmin && (
+                <TouchableOpacity
+                  style={styles.addBtn}
+                  onPress={() => setShowAddModal(true)}
+                >
+                  <Ionicons name="add" size={16} color="white" />
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={[styles.seeAllBtn, { borderColor: colors.border }]}
+                onPress={() => navigation.navigate('HairstylesGallery')}
+              >
+                <Text style={[styles.seeAllText, { color: '#6C63FF' }]}>Galerie</Text>
+                <Ionicons name="arrow-forward" size={12} color="#6C63FF" />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {loadingHairstyles ? (
@@ -737,13 +855,22 @@ export default function HomeScreen() {
                   >
                     <Text style={styles.hairstyleName} numberOfLines={1}>{item.name}</Text>
                     <View style={styles.hairstylePriceRow}>
-                      <Text style={styles.hairstylePrice}>{item.price} FCFA</Text>
+                      <Text style={styles.hairstylePrice}>{item.price > 0 ? `${item.price} FCFA` : 'FCFA'}</Text>
                       <View style={styles.hairstyleDurPill}>
                         <Ionicons name="time-outline" size={9} color="rgba(255,255,255,0.8)" />
                         <Text style={styles.hairstyleDur}>{item.estimated_duration}min</Text>
                       </View>
                     </View>
                   </LinearGradient>
+                  {isAdmin && (
+                    <TouchableOpacity
+                      style={styles.cardDeleteBtn}
+                      onPress={() => handleDeleteHairstyle(item)}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    >
+                      <Ionicons name="close-circle" size={22} color="white" />
+                    </TouchableOpacity>
+                  )}
                 </TouchableOpacity>
               )}
             />
@@ -751,6 +878,74 @@ export default function HomeScreen() {
         </View>
 
       </ScrollView>
+
+      {/* ═══════════════════════ ADD HAIRSTYLE MODAL ═══════════════════════ */}
+      <Modal visible={showAddModal} animationType="slide" transparent onRequestClose={() => setShowAddModal(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
+          <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setShowAddModal(false)} />
+          <View style={[styles.modalSheet, { backgroundColor: colors.card }]}>
+            <View style={styles.modalHandle} />
+            <Text style={[styles.modalTitle, { color: colors.text }]}>Nouvelle coiffure</Text>
+
+            <TouchableOpacity style={styles.photoPickerBtn} onPress={pickHairstylePhoto}>
+              {formPhoto ? (
+                <Image source={{ uri: formPhoto }} style={styles.photoPreview} />
+              ) : (
+                <View style={styles.photoPlaceholder}>
+                  <Ionicons name="camera-outline" size={28} color="#6C63FF" />
+                  <Text style={{ color: '#6C63FF', fontSize: 12, marginTop: 4 }}>Ajouter photo</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <TextInput
+              style={[styles.formInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
+              placeholder="Nom *"
+              placeholderTextColor={colors.textSecondary}
+              value={formName}
+              onChangeText={setFormName}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TextInput
+                style={[styles.formInput, { flex: 1, backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
+                placeholder="Prix (FCFA)"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={formPrice}
+                onChangeText={setFormPrice}
+              />
+              <TextInput
+                style={[styles.formInput, { flex: 1, backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
+                placeholder="Durée (min) *"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={formDuration}
+                onChangeText={setFormDuration}
+              />
+            </View>
+            <TextInput
+              style={[styles.formInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
+              placeholder="Catégorie (ex: femme, homme)"
+              placeholderTextColor={colors.textSecondary}
+              value={formCategory}
+              onChangeText={setFormCategory}
+            />
+
+            <TouchableOpacity
+              style={[styles.submitBtn, submitting && { opacity: 0.6 }]}
+              onPress={handleAddHairstyle}
+              disabled={submitting}
+            >
+              <LinearGradient colors={['#6C63FF', '#8B84FF']} style={styles.submitBtnGrad}>
+                {submitting
+                  ? <ActivityIndicator size="small" color="white" />
+                  : <Text style={styles.submitBtnText}>Ajouter</Text>}
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
     </View>
   );
 }
@@ -1182,11 +1377,27 @@ const styles = StyleSheet.create({
     height: 185,
     borderRadius: 18,
     overflow: 'hidden',
+    backgroundColor: '#ece9ff',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
     elevation: 3,
+  },
+  cardDeleteBtn: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    borderRadius: 12,
+  },
+  addBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#6C63FF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   hairstyleGrad: {
     position: 'absolute',
@@ -1210,4 +1421,51 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   hairstyleDur: { fontSize: 9, color: 'rgba(255,255,255,0.85)' },
+
+  /* ── Add hairstyle modal ── */
+  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
+  modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
+  modalSheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: 36,
+    gap: 12,
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(0,0,0,0.15)',
+    alignSelf: 'center',
+    marginBottom: 8,
+  },
+  modalTitle: { fontSize: 17, fontWeight: '700', marginBottom: 4 },
+  photoPickerBtn: {
+    alignSelf: 'center',
+    width: 100,
+    height: 120,
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: '#6C63FF',
+    borderStyle: 'dashed',
+  },
+  photoPreview: { width: '100%', height: '100%' },
+  photoPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  formInput: {
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    fontSize: 14,
+  },
+  submitBtn: { marginTop: 4 },
+  submitBtnGrad: {
+    height: 50,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  submitBtnText: { color: 'white', fontSize: 15, fontWeight: '700' },
 });

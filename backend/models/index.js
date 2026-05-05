@@ -248,6 +248,10 @@ const Hairstyle = sequelize.define('Hairstyle', {
     type: DataTypes.INTEGER,
     allowNull: false
   },
+  price: {
+    type: DataTypes.DECIMAL(10, 2),
+    defaultValue: 0
+  },
   category: DataTypes.STRING(50),
   is_active: {
     type: DataTypes.BOOLEAN,
