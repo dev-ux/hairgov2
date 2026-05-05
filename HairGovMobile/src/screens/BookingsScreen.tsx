@@ -10,6 +10,7 @@ import {
   Modal,
   TextInput,
   Alert,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -38,6 +39,160 @@ type Booking = {
 
 type FilterKey = 'all' | 'pending' | 'accepted' | 'in_progress' | 'completed' | 'cancelled';
 
+const BookingDetailModal = ({
+  booking,
+  onClose,
+  onCancel,
+  onRate,
+  formatDate,
+}: {
+  booking: Booking | null;
+  onClose: () => void;
+  onCancel: (id: string) => void;
+  onRate: (id: string) => void;
+  formatDate: (d: string) => string;
+}) => {
+  if (!booking) return null;
+  const b = booking;
+  const cfg = STATUS_CONFIG[b.status] || STATUS_CONFIG.pending;
+  const provider = b.hairdresser?.full_name || b.salon?.name || 'Coiffeur';
+
+  return (
+    <View style={detailStyles.card}>
+      <View style={detailStyles.handle} />
+      <View style={detailStyles.header}>
+        <Text style={detailStyles.title}>Détails de la réservation</Text>
+        <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <Ionicons name="close" size={24} color="#333" />
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
+        <View style={[detailStyles.statusBadge, { backgroundColor: cfg.bg }]}>
+          <Ionicons name={cfg.icon as any} size={16} color={cfg.text} />
+          <Text style={[detailStyles.statusText, { color: cfg.text }]}>{cfg.label}</Text>
+        </View>
+
+        <View style={detailStyles.rows}>
+          <View style={detailStyles.row}>
+            <View style={detailStyles.rowIcon}><Ionicons name="storefront-outline" size={18} color="#6C63FF" /></View>
+            <View style={detailStyles.rowBody}>
+              <Text style={detailStyles.rowLabel}>Prestataire</Text>
+              <Text style={detailStyles.rowValue}>{provider}</Text>
+            </View>
+          </View>
+
+          <View style={detailStyles.row}>
+            <View style={detailStyles.rowIcon}><Ionicons name="cut-outline" size={18} color="#6C63FF" /></View>
+            <View style={detailStyles.rowBody}>
+              <Text style={detailStyles.rowLabel}>Prestation</Text>
+              <Text style={detailStyles.rowValue}>{b.hairstyle?.name || 'Service coiffure'}</Text>
+              {b.hairstyle?.description ? <Text style={detailStyles.rowSub}>{b.hairstyle.description}</Text> : null}
+            </View>
+          </View>
+
+          <View style={detailStyles.row}>
+            <View style={detailStyles.rowIcon}><Ionicons name="calendar-outline" size={18} color="#6C63FF" /></View>
+            <View style={detailStyles.rowBody}>
+              <Text style={detailStyles.rowLabel}>Date & heure</Text>
+              <Text style={detailStyles.rowValue}>{formatDate(b.scheduled_time)}</Text>
+            </View>
+          </View>
+
+          <View style={detailStyles.row}>
+            <View style={detailStyles.rowIcon}>
+              <Ionicons name={b.service_type === 'home' ? 'home-outline' : 'storefront-outline'} size={18} color="#6C63FF" />
+            </View>
+            <View style={detailStyles.rowBody}>
+              <Text style={detailStyles.rowLabel}>Type de service</Text>
+              <Text style={detailStyles.rowValue}>{b.service_type === 'home' ? 'À domicile' : 'En salon'}</Text>
+              {b.location_address ? <Text style={detailStyles.rowSub}>{b.location_address}</Text> : null}
+            </View>
+          </View>
+
+          <View style={detailStyles.row}>
+            <View style={detailStyles.rowIcon}><Ionicons name="cash-outline" size={18} color="#6C63FF" /></View>
+            <View style={detailStyles.rowBody}>
+              <Text style={detailStyles.rowLabel}>Prix</Text>
+              <Text style={detailStyles.rowValue}>{b.client_price.toLocaleString()} FCFA</Text>
+              {b.service_fee > 0 ? (
+                <Text style={detailStyles.rowSub}>+ {b.service_fee.toLocaleString()} FCFA de frais</Text>
+              ) : null}
+            </View>
+          </View>
+
+          {b.estimated_duration > 0 && (
+            <View style={detailStyles.row}>
+              <View style={detailStyles.rowIcon}><Ionicons name="time-outline" size={18} color="#6C63FF" /></View>
+              <View style={detailStyles.rowBody}>
+                <Text style={detailStyles.rowLabel}>Durée estimée</Text>
+                <Text style={detailStyles.rowValue}>{b.estimated_duration} min</Text>
+              </View>
+            </View>
+          )}
+
+          <View style={detailStyles.row}>
+            <View style={detailStyles.rowIcon}><Ionicons name="person-outline" size={18} color="#6C63FF" /></View>
+            <View style={detailStyles.rowBody}>
+              <Text style={detailStyles.rowLabel}>Client</Text>
+              <Text style={detailStyles.rowValue}>{b.client_name}</Text>
+              {b.client_phone ? <Text style={detailStyles.rowSub}>{b.client_phone}</Text> : null}
+            </View>
+          </View>
+        </View>
+
+        {b.status === 'pending' && (
+          <TouchableOpacity
+            style={detailStyles.cancelBtn}
+            onPress={() => { onClose(); onCancel(b.id); }}
+          >
+            <Ionicons name="close-circle-outline" size={16} color="#F44336" />
+            <Text style={detailStyles.cancelBtnText}>Annuler cette réservation</Text>
+          </TouchableOpacity>
+        )}
+        {b.status === 'completed' && !b.has_rating && (
+          <TouchableOpacity
+            style={detailStyles.rateBtn}
+            onPress={() => { onClose(); onRate(b.id); }}
+          >
+            <LinearGradient colors={['#FF9800', '#FFB74D']} style={detailStyles.rateBtnGrad}>
+              <Ionicons name="star" size={16} color="#fff" />
+              <Text style={detailStyles.rateBtnText}>Donner un avis</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
+      </ScrollView>
+    </View>
+  );
+};
+
+const detailStyles = StyleSheet.create({
+  card: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
+    maxHeight: '85%',
+  },
+  handle: { width: 36, height: 4, backgroundColor: '#e0e0e0', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  title: { fontSize: 18, fontWeight: '700', color: '#1a1a2e' },
+  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginBottom: 20 },
+  statusText: { fontSize: 14, fontWeight: '700' },
+  rows: { gap: 0 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f5f5f5' },
+  rowIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#EEF0FF', justifyContent: 'center', alignItems: 'center', marginRight: 12, marginTop: 2 },
+  rowBody: { flex: 1 },
+  rowLabel: { fontSize: 12, color: '#999', fontWeight: '500', marginBottom: 2 },
+  rowValue: { fontSize: 15, color: '#1a1a2e', fontWeight: '600' },
+  rowSub: { fontSize: 12.5, color: '#777', marginTop: 2 },
+  cancelBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 20, paddingVertical: 13, borderRadius: 14, borderWidth: 1.5, borderColor: '#FFCDD2', backgroundColor: '#FFF5F5' },
+  cancelBtnText: { color: '#F44336', fontSize: 14, fontWeight: '700' },
+  rateBtn: { marginTop: 20, borderRadius: 14, overflow: 'hidden' },
+  rateBtnGrad: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 13 },
+  rateBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+});
+
 const STATUS_CONFIG: Record<string, { label: string; bg: string; text: string; icon: string }> = {
   pending:     { label: 'En attente',  bg: '#FFF8E6', text: '#FF9800', icon: 'time-outline' },
   accepted:    { label: 'Confirmé',    bg: '#E3F2FD', text: '#2196F3', icon: 'checkmark-circle-outline' },
@@ -63,6 +218,11 @@ export const BookingsScreen = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
+
+  const [detailModal, setDetailModal] = useState<{ visible: boolean; booking: Booking | null }>({
+    visible: false,
+    booking: null,
+  });
 
   const [ratingModal, setRatingModal] = useState<{ visible: boolean; bookingId: string | null }>({
     visible: false,
@@ -222,28 +382,33 @@ export const BookingsScreen = () => {
             </View>
           </View>
 
-          {(item.status === 'pending' || item.status === 'completed') && (
-            <View style={styles.cardActions}>
-              {item.status === 'pending' && (
-                <TouchableOpacity style={styles.cancelBtn} onPress={() => handleCancelBooking(item.id)}>
-                  <Ionicons name="close-outline" size={14} color="#F44336" />
-                  <Text style={styles.cancelBtnText}>Annuler</Text>
-                </TouchableOpacity>
-              )}
-              {item.status === 'completed' && !item.has_rating && (
-                <TouchableOpacity style={styles.rateBtn} onPress={() => openRatingModal(item.id)}>
-                  <Ionicons name="star" size={14} color="#fff" />
-                  <Text style={styles.rateBtnText}>Donner un avis</Text>
-                </TouchableOpacity>
-              )}
-              {item.status === 'completed' && item.has_rating && (
-                <View style={styles.ratedPill}>
-                  <Ionicons name="star" size={12} color="#FF9800" />
-                  <Text style={styles.ratedText}>Avis déposé</Text>
-                </View>
-              )}
-            </View>
-          )}
+          <View style={styles.cardActions}>
+            <TouchableOpacity
+              style={styles.detailBtn}
+              onPress={() => setDetailModal({ visible: true, booking: item })}
+            >
+              <Text style={styles.detailBtnText}>Voir les détails</Text>
+            </TouchableOpacity>
+
+            {item.status === 'pending' && (
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => handleCancelBooking(item.id)}>
+                <Ionicons name="close-outline" size={14} color="#F44336" />
+                <Text style={styles.cancelBtnText}>Annuler</Text>
+              </TouchableOpacity>
+            )}
+            {item.status === 'completed' && !item.has_rating && (
+              <TouchableOpacity style={styles.rateBtn} onPress={() => openRatingModal(item.id)}>
+                <Ionicons name="star" size={14} color="#fff" />
+                <Text style={styles.rateBtnText}>Donner un avis</Text>
+              </TouchableOpacity>
+            )}
+            {item.status === 'completed' && item.has_rating && (
+              <View style={styles.ratedPill}>
+                <Ionicons name="star" size={12} color="#FF9800" />
+                <Text style={styles.ratedText}>Avis déposé</Text>
+              </View>
+            )}
+          </View>
         </View>
       </View>
     );
@@ -360,6 +525,19 @@ export const BookingsScreen = () => {
           <Ionicons name="add" size={28} color="#fff" />
         </LinearGradient>
       </TouchableOpacity>
+
+      {/* Detail Modal */}
+      <Modal visible={detailModal.visible} transparent animationType="slide" onRequestClose={() => setDetailModal({ visible: false, booking: null })}>
+        <View style={styles.modalOverlay}>
+          <BookingDetailModal
+            booking={detailModal.booking}
+            onClose={() => setDetailModal({ visible: false, booking: null })}
+            onCancel={handleCancelBooking}
+            onRate={openRatingModal}
+            formatDate={formatDate}
+          />
+        </View>
+      </Modal>
 
       {/* Rating Modal */}
       <Modal visible={ratingModal.visible} transparent animationType="slide">
@@ -522,7 +700,14 @@ const styles = StyleSheet.create({
   infoGrid: { gap: 6 },
   infoItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   infoText: { fontSize: 12.5, color: '#555', flex: 1 },
-  cardActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 12 },
+  cardActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 12, flexWrap: 'wrap' },
+  detailBtn: {
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: '#6C63FF',
+  },
+  detailBtnText: { color: '#fff', fontSize: 12.5, fontWeight: '600' },
   cancelBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -593,6 +778,63 @@ const styles = StyleSheet.create({
     minHeight: 80,
     backgroundColor: '#fafafa',
   },
+  // Detail modal styles
+  detailStatusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    marginBottom: 20,
+  },
+  detailStatusText: { fontSize: 14, fontWeight: '700' },
+  detailRows: { gap: 0 },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f5f5f5',
+  },
+  detailRowIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#EEF0FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+    marginTop: 2,
+  },
+  detailRowBody: { flex: 1 },
+  detailRowLabel: { fontSize: 12, color: '#999', fontWeight: '500', marginBottom: 2 },
+  detailRowValue: { fontSize: 15, color: '#1a1a2e', fontWeight: '600' },
+  detailRowSub: { fontSize: 12.5, color: '#777', marginTop: 2 },
+  detailCancelBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 20,
+    paddingVertical: 13,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#FFCDD2',
+    backgroundColor: '#FFF5F5',
+  },
+  detailCancelBtnText: { color: '#F44336', fontSize: 14, fontWeight: '700' },
+  detailRateBtn: { marginTop: 20, borderRadius: 14, overflow: 'hidden' },
+  detailRateBtnGrad: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 13,
+  },
+  detailRateBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+
   submitBtn: { borderRadius: 14, overflow: 'hidden' },
   submitBtnDisabled: { opacity: 0.6 },
   submitBtnGrad: { paddingVertical: 14, alignItems: 'center', borderRadius: 14 },

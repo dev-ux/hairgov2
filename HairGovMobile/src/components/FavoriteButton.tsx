@@ -63,13 +63,18 @@ export const FavoriteButton: React.FC<FavoriteButtonProps> = ({
       if (result.success) {
         onToggle?.(willFavorite);
       } else {
-        // Rollback si échec
-        setIsFavorited(!willFavorite);
         const code = result.error?.code;
-        if (code === 'NO_TOKEN' || code === 'INVALID_TOKEN') {
-          Alert.alert('Connexion requise', 'Connectez-vous pour gérer vos favoris');
-        } else if (code !== 'ALREADY_FAVORITE') {
-          Alert.alert('Erreur', result.error?.message || 'Impossible de mettre à jour les favoris');
+        if (code === 'ALREADY_FAVORITE') {
+          // L'item est déjà en favori → garder le cœur rouge
+          setIsFavorited(true);
+        } else {
+          // Rollback uniquement pour les vraies erreurs
+          setIsFavorited(!willFavorite);
+          if (code === 'NO_TOKEN' || code === 'INVALID_TOKEN') {
+            Alert.alert('Connexion requise', 'Connectez-vous pour gérer vos favoris');
+          } else {
+            Alert.alert('Erreur', result.error?.message || 'Impossible de mettre à jour les favoris');
+          }
         }
       }
     } catch {

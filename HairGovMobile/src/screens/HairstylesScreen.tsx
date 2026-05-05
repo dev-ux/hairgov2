@@ -5,6 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
 import { API_URL } from '../config/constants';
+import { FavoriteButton } from '../components/FavoriteButton';
 
 const { width } = Dimensions.get('window');
 
@@ -108,6 +109,7 @@ const HairstylesScreen = () => {
               {item.estimated_duration}min
             </Text>
           </View>
+          <FavoriteButton itemId={item.id} itemType="hairstyle" size={18} />
         </View>
       </View>
     </TouchableOpacity>

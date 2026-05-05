@@ -18,69 +18,12 @@ import MapView, { Marker } from 'react-native-maps';
 import { API_URL } from '../config/constants';
 import { FavoriteButton } from '../components/FavoriteButton';
 
-// Fonction utilitaire pour formater les URLs d'images
-const formatImageUrl = (url: string) => {
-    try {
-        if (!url) {
-            return null;
-        }
-
-        // Nettoyer l'URL (supprimer les accolades, espaces, guillemets et autres caractères invalides)
-        let cleanUrl = url.replace(/[{}"']/g, '').trim();
-
-        // Si l'URL est déjà une URL complète, la retourner telle quelle
-        if (cleanUrl.startsWith('http')) {
-            return cleanUrl;
-        }
-
-        // Si l'URL commence par /uploads/photos/, la nettoyer et construire l'URL complète
-        if (cleanUrl.startsWith('/uploads/photos/')) {
-            const baseUrl = API_URL.replace('/api/v1', '').replace(/\/$/, '');
-            return `${baseUrl}${cleanUrl}`;
-        }
-
-        // Si l'URL commence par /uploads/, la nettoyer et construire l'URL complète
-        if (cleanUrl.startsWith('/uploads/')) {
-            const baseUrl = API_URL.replace('/api/v1', '').replace(/\/$/, '');
-            return `${baseUrl}${cleanUrl}`;
-        }
-
-        // Si l'URL commence par photos-, construire l'URL complète
-        if (cleanUrl.startsWith('photos-')) {
-            const baseUrl = API_URL.replace('/api/v1', '').replace(/\/$/, '');
-            return `${baseUrl}/uploads/photos/${cleanUrl}`;
-        }
-
-        // Si l'URL ne contient que le nom du fichier sans préfixe
-        if (!cleanUrl.includes('/')) {
-            const baseUrl = API_URL.replace('/api/v1', '').replace(/\/$/, '');
-            return `${baseUrl}/uploads/photos/${cleanUrl}`;
-        }
-
-        // Pour tout autre cas, essayer de construire avec /uploads/photos/
-        const baseUrl = API_URL.replace('/api/v1', '').replace(/\/$/, '');
-        const fileName = cleanUrl.split('/').pop();
-        return `${baseUrl}/uploads/photos/${fileName}`;
-    } catch (error) {
-        console.error('Erreur lors du formatage de l\'URL:', error);
-        return null;
-    }
-};
-
-// Solution temporaire : mapper les URLs manquantes vers des images existantes
 const getWorkingImageUrl = (originalUrl: string): string => {
-    // Si c'est déjà une URL complète (Cloudinary), la retourner directement
     if (originalUrl.startsWith('http://') || originalUrl.startsWith('https://')) {
-        console.log('getWorkingImageUrl - URL complète détectée:', originalUrl);
         return originalUrl;
     }
-
-    // Extraire le nom du fichier de l'URL
     const filename = originalUrl.split('/').pop() || '';
-
-    // Construire l'URL correcte sans /api/v1/
-    const baseUrl = 'https://hairgov2.onrender.com';
-    return `${baseUrl}/uploads/photos/${filename}`;
+    return `https://hairgov2.onrender.com/uploads/photos/${filename}`;
 };
 
 type RootStackParamList = {
@@ -122,21 +65,8 @@ const SalonDetailScreen = () => {
     const navigation = useNavigation<SalonDetailScreenNavigationProp>();
     const route = useRoute<SalonDetailScreenRouteProp>();
 
-    // Configuration de l'en-tête avec bouton de retour personnalisé
     React.useLayoutEffect(() => {
-        navigation.setOptions({
-            headerLeft: () => (
-                <TouchableOpacity
-                    onPress={() => navigation.goBack()}
-                    style={{
-                        marginLeft: 10,
-                        padding: 8,
-                    }}
-                >
-                    <Ionicons name="arrow-back" size={24} color="#000" />
-                </TouchableOpacity>
-            ),
-        });
+        navigation.setOptions({ headerShown: false });
     }, [navigation]);
 
     const [salon, setSalon] = useState<SalonDetail | null>(null);
@@ -153,59 +83,36 @@ const SalonDetailScreen = () => {
         }
 
         try {
-            console.log('Récupération des détails du salon:', salonId);
             const response = await fetch(`${API_URL}/salons/${salonId}`);
-            console.log('Status detail salon:', response.status);
 
-            // 1) Gérer le 304 AVANT tout parse JSON
             if (response.status === 304) {
-                // Si tu n'as pas de cache local pour ce salon, considère que c'est une erreur
-                throw new Error('Les données du salon n’ont pas changé (304) et aucune donnée locale n’est disponible.');
+                throw new Error('Données non disponibles (304)');
             }
 
-            // 2) Gérer les autres erreurs
             if (!response.ok) {
                 let errorMessage = `Erreur HTTP: ${response.status}`;
                 try {
                     const errorData = await response.json();
-                    if (errorData?.message) {
-                        errorMessage = errorData.message;
-                    }
-                } catch {
-                    // body vide ou non JSON
-                }
+                    if (errorData?.message) errorMessage = errorData.message;
+                } catch { /* body vide */ }
                 throw new Error(errorMessage);
             }
 
-            // 3) Ici seulement, on parse le JSON
             const data = await response.json();
-            console.log('Données reçues:', JSON.stringify(data, null, 2));
 
             if (data.success && data.data) {
-                // Validation des données reçues
                 const salonData = data.data;
-
-                // S'assurer que les coordonnées sont des nombres valides
-                if (salonData.latitude) {
-                    salonData.latitude = parseFloat(salonData.latitude);
-                }
-                if (salonData.longitude) {
-                    salonData.longitude = parseFloat(salonData.longitude);
-                }
-
-                // Validation des coordonnées
+                if (salonData.latitude) salonData.latitude = parseFloat(salonData.latitude);
+                if (salonData.longitude) salonData.longitude = parseFloat(salonData.longitude);
                 if (isNaN(salonData.latitude) || isNaN(salonData.longitude)) {
-                    console.warn('Coordonnées GPS invalides, utilisation de valeurs par défaut');
-                    salonData.latitude = 48.8566; // Paris par défaut
+                    salonData.latitude = 48.8566;
                     salonData.longitude = 2.3522;
                 }
-
                 setSalon(salonData);
             } else {
                 throw new Error(data.message || 'Données du salon non disponibles');
             }
         } catch (err) {
-            console.error('Erreur lors du chargement du salon:', err);
             setError(err instanceof Error ? err.message : 'Une erreur est survenue');
         } finally {
             setLoading(false);
@@ -223,40 +130,30 @@ const SalonDetailScreen = () => {
     };
 
     const handlePhonePress = (phoneNumber?: string) => {
-        if (phoneNumber) {
-            Linking.openURL(`tel:${phoneNumber}`);
-        }
+        if (phoneNumber) Linking.openURL(`tel:${phoneNumber}`);
     };
 
     const handleMapPress = () => {
         if (!salon) return;
-
         const lat = Number(salon.latitude);
         const lng = Number(salon.longitude);
         const label = encodeURIComponent(salon.name);
-
         const url = Platform.select({
             ios: `maps:${lat},${lng}?q=${label}`,
             android: `geo:${lat},${lng}?q=${lat},${lng}(${label})`,
             default: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
         });
-
-        if (url) {
-            Linking.openURL(url).catch(console.error);
-        }
+        if (url) Linking.openURL(url).catch(console.error);
     };
 
     const handleBookPress = () => {
         if (!salon) return;
-        navigation.navigate('Booking', {
-            salonId: salon.id,
-            salonName: salon.name
-        });
+        navigation.navigate('Booking', { salonId: salon.id, salonName: salon.name });
     };
 
     if (loading) {
         return (
-            <View style={styles.loadingContainer}>
+            <View style={styles.centered}>
                 <ActivityIndicator size="large" color="#6C63FF" />
             </View>
         );
@@ -264,10 +161,9 @@ const SalonDetailScreen = () => {
 
     if (error || !salon) {
         return (
-            <View style={styles.errorContainer}>
-                <Text style={styles.errorText}>
-                    {error || 'Aucune donnée disponible pour ce salon'}
-                </Text>
+            <View style={styles.centered}>
+                <Ionicons name="alert-circle-outline" size={48} color="#ccc" />
+                <Text style={styles.errorText}>{error || 'Aucune donnée disponible'}</Text>
                 <TouchableOpacity style={styles.retryButton} onPress={handleRetry}>
                     <Text style={styles.retryButtonText}>Réessayer</Text>
                 </TouchableOpacity>
@@ -275,275 +171,379 @@ const SalonDetailScreen = () => {
         );
     }
 
-    // Protection supplémentaire - ne pas rendre si salon est null
-    if (!salon) {
-        return (
-            <View style={styles.loadingContainer}>
-                <ActivityIndicator size="large" color="#6C63FF" />
-            </View>
-        );
-    }
+    const hairdresserName = salon.hairdresser?.full_name
+        || [salon.hairdresser?.first_name, salon.hairdresser?.last_name].filter(Boolean).join(' ')
+        || null;
 
     return (
-        <ScrollView style={styles.container}>
-            {/* En-tête avec bouton de retour */}
-            <View style={styles.headerContainer}>
-                <TouchableOpacity
-                    onPress={() => navigation.goBack()}
-                    style={styles.backButton}
-                >
-                    <Ionicons name="arrow-back" size={24} color="#000" />
+        <View style={styles.screen}>
+            {/* Header personnalisé */}
+            <View style={styles.header}>
+                <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerBtn}>
+                    <Ionicons name="arrow-back" size={22} color="#333" />
                 </TouchableOpacity>
-                <Text style={styles.headerTitle}>Salon Details</Text>
-                <View style={styles.favoriteContainer}>
-                    {salon?.id && (
-                        <FavoriteButton itemId={salon.id} itemType="salon" size={24} />
-                    )}
+                <Text style={styles.headerTitle} numberOfLines={1}>{salon.name}</Text>
+                <View style={styles.headerBtn}>
+                    <FavoriteButton itemId={salon.id} itemType="salon" size={22} />
                 </View>
             </View>
 
-            <View style={styles.contentContainer}>
-                {/* Photo principale du salon */}
-                {salon.photos && Array.isArray(salon.photos) && salon.photos.length > 0 && (
-                    <View style={styles.photoContainer}>
-                        {(() => {
-                            const firstPhoto = salon.photos[0];
-                            if (firstPhoto && typeof firstPhoto === 'string') {
-                                try {
-                                    const imageUrl = getWorkingImageUrl(firstPhoto);
-                                    return <AppImage uri={imageUrl} style={styles.mainPhoto} />;
-                                } catch (error) {
-                                    console.error('Erreur dans getWorkingImageUrl:', error);
-                                    return null;
-                                }
-                            }
-                            return null;
-                        })()}
+            <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+                {/* Photo principale */}
+                {salon.photos && salon.photos.length > 0 && typeof salon.photos[0] === 'string' && (
+                    <View style={styles.mainPhotoContainer}>
+                        <AppImage uri={getWorkingImageUrl(salon.photos[0])} style={styles.mainPhoto} />
                     </View>
                 )}
 
-                {/* Nom du salon */}
-                <Text style={styles.salonName} numberOfLines={2}>
-                    {salon.name}
-                </Text>
+                <View style={styles.body}>
+                    {/* Nom + adresse */}
+                    <Text style={styles.salonName}>{salon.name}</Text>
+                    <TouchableOpacity style={styles.addressRow} onPress={handleMapPress}>
+                        <Ionicons name="location-outline" size={18} color="#6C63FF" />
+                        <Text style={styles.addressText}>{salon.address}</Text>
+                        <Ionicons name="open-outline" size={14} color="#6C63FF" style={{ marginLeft: 4 }} />
+                    </TouchableOpacity>
 
-                {/* Adresse */}
-                <View style={styles.addressRow}>
-                    <Ionicons name="location-outline" size={20} color="#6C63FF" />
-                    <Text style={styles.address}>{salon.address}</Text>
-                </View>
+                    {/* Description */}
+                    {salon.description ? (
+                        <View style={styles.section}>
+                            <Text style={styles.sectionTitle}>À propos</Text>
+                            <Text style={styles.descriptionText}>{salon.description}</Text>
+                        </View>
+                    ) : null}
 
-                {/* Galerie de photos */}
-                {salon.photos && Array.isArray(salon.photos) && salon.photos.length > 1 && (
-                    <View style={styles.galleryContainer}>
-                        <Text style={styles.sectionTitle}>Photos</Text>
-                        <ScrollView
-                            horizontal
-                            showsHorizontalScrollIndicator={false}
-                            contentContainerStyle={styles.galleryScroll}
-                        >
-                            {salon.photos.map((photo, index) => {
-                                if (!photo || typeof photo !== 'string') {
-                                    return null;
-                                }
-                                try {
-                                    const imageUrl = getWorkingImageUrl(photo);
+                    {/* Coiffeur */}
+                    {salon.hairdresser && (
+                        <View style={styles.section}>
+                            <Text style={styles.sectionTitle}>Votre coiffeur</Text>
+                            <View style={styles.hairdresserCard}>
+                                <View style={styles.hairdresserAvatar}>
+                                    {salon.hairdresser.profile_photo ? (
+                                        <AppImage
+                                            uri={getWorkingImageUrl(salon.hairdresser.profile_photo)}
+                                            style={styles.avatarImg}
+                                        />
+                                    ) : (
+                                        <Ionicons name="person" size={28} color="#6C63FF" />
+                                    )}
+                                </View>
+                                <View style={styles.hairdresserInfo}>
+                                    {hairdresserName ? (
+                                        <Text style={styles.hairdresserName}>{hairdresserName}</Text>
+                                    ) : null}
+                                    {salon.hairdresser.email ? (
+                                        <Text style={styles.hairdresserSub}>{salon.hairdresser.email}</Text>
+                                    ) : null}
+                                </View>
+                                {salon.hairdresser.phone ? (
+                                    <TouchableOpacity
+                                        style={styles.phoneBtn}
+                                        onPress={() => handlePhonePress(salon.hairdresser?.phone)}
+                                    >
+                                        <Ionicons name="call" size={18} color="#fff" />
+                                    </TouchableOpacity>
+                                ) : null}
+                            </View>
+                        </View>
+                    )}
+
+                    {/* Galerie */}
+                    {salon.photos && salon.photos.length > 1 && (
+                        <View style={styles.section}>
+                            <Text style={styles.sectionTitle}>Photos</Text>
+                            <ScrollView
+                                horizontal
+                                showsHorizontalScrollIndicator={false}
+                                contentContainerStyle={styles.galleryScroll}
+                            >
+                                {salon.photos.map((photo, index) => {
+                                    if (!photo || typeof photo !== 'string') return null;
                                     return (
                                         <View key={index} style={styles.galleryItem}>
-                                            <AppImage uri={imageUrl} style={styles.galleryPhoto} />
+                                            <AppImage uri={getWorkingImageUrl(photo)} style={styles.galleryPhoto} />
                                         </View>
                                     );
-                                } catch (error) {
-                                    console.error('Erreur dans getWorkingImageUrl:', error);
-                                    return null;
-                                }
-                            })}
-                        </ScrollView>
-                    </View>
-                )}
+                                })}
+                            </ScrollView>
+                        </View>
+                    )}
 
-                {/* Carte de localisation */}
-                <View style={styles.mapContainer}>
-                    <Text style={styles.sectionTitle}>Localisation</Text>
-                    <TouchableOpacity
-                        style={styles.mapWrapper}
-                        onPress={handleMapPress}
-                        activeOpacity={0.8}
-                    >
-                        {salon.latitude && salon.longitude ? (
-                            <MapView
-                                style={styles.map}
-                                initialRegion={{
-                                    latitude: Number(salon.latitude) || 48.8566,
-                                    longitude: Number(salon.longitude) || 2.3522,
-                                    latitudeDelta: 0.01,
-                                    longitudeDelta: 0.01,
-                                }}
-                                scrollEnabled={false}
-                                zoomEnabled={false}
-                            >
-                                <Marker
-                                    coordinate={{
+                    {/* Carte */}
+                    <View style={styles.section}>
+                        <Text style={styles.sectionTitle}>Localisation</Text>
+                        <TouchableOpacity style={styles.mapWrapper} onPress={handleMapPress} activeOpacity={0.9}>
+                            {salon.latitude && salon.longitude ? (
+                                <MapView
+                                    style={styles.map}
+                                    initialRegion={{
                                         latitude: Number(salon.latitude) || 48.8566,
                                         longitude: Number(salon.longitude) || 2.3522,
+                                        latitudeDelta: 0.01,
+                                        longitudeDelta: 0.01,
                                     }}
-                                    title={salon.name}
-                                    description={salon.address}
-                                />
-                            </MapView>
-                        ) : (
-                            <View style={[styles.map, { justifyContent: 'center', alignItems: 'center', backgroundColor: '#f5f5f5' }]}>
-                                <Ionicons name="location-outline" size={40} color="#ccc" />
-                                <Text style={{ color: '#999', marginTop: 8 }}>Localisation non disponible</Text>
+                                    scrollEnabled={false}
+                                    zoomEnabled={false}
+                                >
+                                    <Marker
+                                        coordinate={{
+                                            latitude: Number(salon.latitude) || 48.8566,
+                                            longitude: Number(salon.longitude) || 2.3522,
+                                        }}
+                                        title={salon.name}
+                                        description={salon.address}
+                                    />
+                                </MapView>
+                            ) : (
+                                <View style={styles.mapPlaceholder}>
+                                    <Ionicons name="location-outline" size={36} color="#ccc" />
+                                    <Text style={styles.mapPlaceholderText}>Localisation non disponible</Text>
+                                </View>
+                            )}
+                            <View style={styles.mapOverlay}>
+                                <Ionicons name="open-outline" size={14} color="#fff" />
+                                <Text style={styles.mapOverlayText}>Ouvrir dans Maps</Text>
                             </View>
-                        )}
-                    </TouchableOpacity>
+                        </TouchableOpacity>
+                    </View>
+
+                    {/* Espace pour le bouton flottant */}
+                    <View style={{ height: 80 }} />
                 </View>
+            </ScrollView>
+
+            {/* Bouton de réservation */}
+            <View style={styles.bookingBar}>
+                <TouchableOpacity style={styles.bookingButton} onPress={handleBookPress} activeOpacity={0.85}>
+                    <Ionicons name="calendar-outline" size={20} color="#fff" />
+                    <Text style={styles.bookingButtonText}>Réserver un rendez-vous</Text>
+                </TouchableOpacity>
             </View>
-        </ScrollView>
+        </View>
     );
 };
 
 const styles = StyleSheet.create({
-    // Conteneur principal
-    container: {
+    screen: {
         flex: 1,
         backgroundColor: '#fff',
-        paddingTop: 40,
     },
-    // Contenu principal
-    contentContainer: {
-        padding: 16,
-    },
-    // En-tête
-    headerContainer: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
+    centered: {
+        flex: 1,
+        justifyContent: 'center',
         alignItems: 'center',
-        padding: 15,
-        borderBottomWidth: 1,
-        borderBottomColor: '#f0f0f0',
+        padding: 24,
         backgroundColor: '#fff',
     },
-    backButton: {
-        padding: 5,
+    // Header
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingTop: Platform.OS === 'ios' ? 68 : 24,
+        paddingBottom: 12,
+        paddingHorizontal: 16,
+        backgroundColor: '#fff',
+        borderBottomWidth: 1,
+        borderBottomColor: '#f0f0f0',
+    },
+    headerBtn: {
+        width: 40,
+        height: 40,
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderRadius: 20,
+        backgroundColor: '#f5f5f5',
     },
     headerTitle: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        color: '#333',
-        marginLeft: 10,
+        flex: 1,
+        textAlign: 'center',
+        fontSize: 17,
+        fontWeight: '700',
+        color: '#222',
+        marginHorizontal: 8,
     },
-    favoriteContainer: {
-        backgroundColor: 'rgba(255, 255, 255, 0.9)',
-        borderRadius: 20,
-        padding: 4,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 3,
-    },
+    // Scroll
+    scroll: { flex: 1 },
+    scrollContent: { paddingBottom: 16 },
     // Photo principale
-    photoContainer: {
+    mainPhotoContainer: {
         width: '100%',
-        height: 250,
-        borderRadius: 12,
-        overflow: 'hidden',
-        marginBottom: 20,
-        backgroundColor: '#f5f5f5',
+        height: 260,
+        backgroundColor: '#f0f0f0',
     },
     mainPhoto: {
         width: '100%',
         height: '100%',
     },
-    // Nom du salon
+    // Body
+    body: { padding: 16 },
     salonName: {
-        fontSize: 28,
-        fontWeight: 'bold',
-        color: '#333',
-        marginBottom: 12,
+        fontSize: 26,
+        fontWeight: '800',
+        color: '#1a1a1a',
+        marginBottom: 8,
+        marginTop: 4,
     },
-    // Adresse
     addressRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: 20,
+        marginBottom: 4,
     },
-    address: {
-        marginLeft: 8,
-        color: '#666',
+    addressText: {
         flex: 1,
-        fontSize: 16,
+        marginLeft: 6,
+        color: '#555',
+        fontSize: 14,
+        lineHeight: 20,
     },
-    // Galerie de photos
-    galleryContainer: {
-        marginTop: 20,
+    // Sections
+    section: {
+        marginTop: 24,
     },
     sectionTitle: {
-        fontSize: 18,
-        fontWeight: '600',
-        color: '#333',
+        fontSize: 16,
+        fontWeight: '700',
+        color: '#1a1a1a',
         marginBottom: 12,
     },
-    galleryScroll: {
-        paddingLeft: 0,
-        paddingRight: 16,
+    descriptionText: {
+        fontSize: 14,
+        color: '#555',
+        lineHeight: 22,
     },
-    galleryItem: {
-        marginRight: 12,
-        borderRadius: 8,
+    // Coiffeur
+    hairdresserCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#f8f8ff',
+        borderRadius: 12,
+        padding: 14,
+        borderWidth: 1,
+        borderColor: '#ebe9ff',
+    },
+    hairdresserAvatar: {
+        width: 52,
+        height: 52,
+        borderRadius: 26,
+        backgroundColor: '#ebe9ff',
+        justifyContent: 'center',
+        alignItems: 'center',
         overflow: 'hidden',
-        width: 200,
-        height: 150,
     },
-    galleryPhoto: {
-        width: '100%',
-        height: '100%',
-        backgroundColor: '#f5f5f5',
+    avatarImg: { width: '100%', height: '100%' },
+    hairdresserInfo: {
+        flex: 1,
+        marginLeft: 12,
     },
-    // Carte de localisation
-    mapContainer: {
-        marginTop: 20,
+    hairdresserName: {
+        fontSize: 15,
+        fontWeight: '700',
+        color: '#222',
     },
+    hairdresserSub: {
+        fontSize: 12,
+        color: '#888',
+        marginTop: 2,
+    },
+    phoneBtn: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        backgroundColor: '#6C63FF',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginLeft: 8,
+    },
+    // Galerie
+    galleryScroll: { paddingRight: 16 },
+    galleryItem: {
+        marginRight: 10,
+        borderRadius: 10,
+        overflow: 'hidden',
+        width: width * 0.55,
+        height: 140,
+        backgroundColor: '#f0f0f0',
+    },
+    galleryPhoto: { width: '100%', height: '100%' },
+    // Carte
     mapWrapper: {
-        height: 200,
+        height: 190,
         borderRadius: 12,
         overflow: 'hidden',
         borderWidth: 1,
         borderColor: '#eee',
     },
-    map: {
+    map: { flex: 1 },
+    mapPlaceholder: {
         flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: '#f5f5f5',
+    },
+    mapPlaceholderText: { color: '#999', marginTop: 8, fontSize: 13 },
+    mapOverlay: {
+        position: 'absolute',
+        bottom: 10,
+        right: 10,
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(0,0,0,0.45)',
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 20,
+        gap: 4,
+    },
+    mapOverlayText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+    // Bouton réservation
+    bookingBar: {
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        padding: 16,
+        paddingBottom: Platform.OS === 'ios' ? 32 : 16,
+        backgroundColor: '#fff',
+        borderTopWidth: 1,
+        borderTopColor: '#f0f0f0',
+    },
+    bookingButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#6C63FF',
+        paddingVertical: 15,
+        borderRadius: 14,
+        gap: 8,
+        shadowColor: '#6C63FF',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.35,
+        shadowRadius: 10,
+        elevation: 6,
+    },
+    bookingButtonText: {
+        color: '#fff',
+        fontSize: 16,
+        fontWeight: '700',
     },
     // États
-    loadingContainer: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: '#fff',
-    },
-    errorContainer: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 20,
-        backgroundColor: '#fff',
-    },
     errorText: {
-        color: '#f44336',
+        color: '#888',
         textAlign: 'center',
-        marginBottom: 16,
+        marginTop: 12,
+        marginBottom: 20,
+        fontSize: 14,
     },
     retryButton: {
         backgroundColor: '#6C63FF',
-        paddingHorizontal: 20,
-        paddingVertical: 10,
-        borderRadius: 8,
+        paddingHorizontal: 24,
+        paddingVertical: 12,
+        borderRadius: 10,
     },
     retryButtonText: {
         color: '#fff',
-        fontWeight: '600',
+        fontWeight: '700',
+        fontSize: 15,
     },
 });
 

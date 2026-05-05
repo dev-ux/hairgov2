@@ -38,7 +38,7 @@ export const FavoritesScreen = () => {
       const data = await favoriteService.getFavorites();
       setHairdresserFavs(data.filter((f: any) => f.favorite_type === 'hairdresser' && f.hairdresser));
       setSalonFavs(data.filter((f: any) => f.favorite_type === 'salon' && f.salon));
-      setHairstyleFavs(data.filter((f: any) => f.favorite_type === 'hairstyle' && f.hairstyle));
+      setHairstyleFavs(data.filter((f: any) => f.favorite_type === 'hairstyle'));
     } catch {
       setError('Impossible de charger les favoris');
     } finally {
@@ -79,7 +79,7 @@ export const FavoritesScreen = () => {
   const handleRemoveHairstyle = (hairstyleId: string, name: string) => {
     confirmRemove(name, async () => {
       await hairstyleFavoriteService.removeFromFavorites(hairstyleId);
-      setHairstyleFavs(prev => prev.filter(f => f.hairstyle?.id !== hairstyleId));
+      setHairstyleFavs(prev => prev.filter(f => (f.hairstyle?.id || f.hairstyle_id) !== hairstyleId));
     });
   };
 
@@ -178,7 +178,8 @@ export const FavoritesScreen = () => {
   // ── Cartes coiffure ───────────────────────────────────────────
   const renderHairstyle = ({ item }: { item: any }) => {
     const h = item.hairstyle;
-    const photoUri = h.photo || h.photo_url || null;
+    const hairstyleId = h?.id || item.hairstyle_id;
+    const photoUri = h?.photo || h?.photo_url || null;
 
     return (
       <TouchableOpacity style={styles.card} activeOpacity={0.85}>
@@ -189,12 +190,12 @@ export const FavoritesScreen = () => {
         </View>
 
         <View style={styles.info}>
-          <Text style={styles.cardName} numberOfLines={1}>{h.name || 'Coiffure'}</Text>
+          <Text style={styles.cardName} numberOfLines={1}>{h?.name || 'Coiffure'}</Text>
           <View style={[styles.chip, styles.chipHairstyle]}>
             <Ionicons name="color-wand-outline" size={10} color="#E91E8C" />
-            <Text style={[styles.chipText, { color: '#E91E8C' }]}>{h.category || 'Coiffure'}</Text>
+            <Text style={[styles.chipText, { color: '#E91E8C' }]}>{h?.category || 'Coiffure'}</Text>
           </View>
-          {h.estimated_duration ? (
+          {h?.estimated_duration ? (
             <View style={styles.addressRow}>
               <Ionicons name="time-outline" size={12} color="#aaa" />
               <Text style={styles.addressText}>{h.estimated_duration} min</Text>
@@ -205,7 +206,7 @@ export const FavoritesScreen = () => {
         <View style={styles.cardRight}>
           <TouchableOpacity
             style={styles.heartBtn}
-            onPress={() => handleRemoveHairstyle(h.id, h.name || 'cette coiffure')}
+            onPress={() => handleRemoveHairstyle(hairstyleId, h?.name || 'cette coiffure')}
           >
             <Ionicons name="heart" size={20} color="#FF4757" />
           </TouchableOpacity>
@@ -279,7 +280,7 @@ export const FavoritesScreen = () => {
       {/* ── Onglets ── */}
       <View style={styles.tabBar}>
         {TABS.map(tab => {
-          const count   = tab.key === 'hairdresser' ? hairdresserFavs.length : salonFavs.length;
+          const count   = tab.key === 'hairdresser' ? hairdresserFavs.length : tab.key === 'salon' ? salonFavs.length : hairstyleFavs.length;
           const isActive = activeTab === tab.key;
           return (
             <TouchableOpacity
