@@ -47,17 +47,35 @@ interface RegisterHairdresserData extends RegisterClientData {
   is_active?: boolean;
 }
 
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+const fetchWithRetry = async (url: string, options: RequestInit, retries = 4, delayMs = 5000): Promise<Response> => {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const response = await fetch(url, options);
+      return response;
+    } catch (err: any) {
+      const isNetworkError = err?.message === 'Network request failed';
+      if (isNetworkError && attempt < retries) {
+        console.log(`🔄 Serveur en démarrage, nouvelle tentative ${attempt}/${retries - 1} dans ${delayMs / 1000}s...`);
+        await sleep(delayMs);
+      } else {
+        throw err;
+      }
+    }
+  }
+  throw new Error('Network request failed');
+};
+
 export const AuthService = {
   // Connexion utilisateur
   async login(phone: string, password: string) {
     try {
       console.log('🔑 Login attempt:', { phone, passwordLength: password.length });
-      
-      const response = await fetch(`${API_URL}/auth/login`, {
+
+      const response = await fetchWithRetry(`${API_URL}/auth/login`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone, password }),
       });
 
