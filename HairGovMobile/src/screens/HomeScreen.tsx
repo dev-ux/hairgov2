@@ -760,11 +760,9 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
 
-          {loadingTrends ? (
+          {loadingTrends && loadingHairstyles ? (
             <ActivityIndicator size="small" color="#6C63FF" style={{ marginVertical: 16 }} />
-          ) : trends.length === 0 ? (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Aucune tendance disponible</Text>
-          ) : (
+          ) : trends.length > 0 ? (
             <FlatList
               data={trends}
               horizontal
@@ -802,6 +800,40 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               )}
             />
+          ) : hairstyles && hairstyles.length > 0 ? (
+            <FlatList
+              data={hairstyles.slice(0, 8)}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(h) => h.id.toString()}
+              contentContainerStyle={styles.horizontalList}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.trendCard}
+                  activeOpacity={0.92}
+                  onPress={() => navigation.navigate('HairstyleDetail', { hairstyleId: item.id })}
+                >
+                  <AppImage uri={formatImageUrl(item.photo)} style={StyleSheet.absoluteFillObject} />
+                  <LinearGradient
+                    colors={['transparent', 'rgba(0,0,0,0.82)']}
+                    style={styles.trendGrad}
+                  >
+                    <Text style={styles.trendName} numberOfLines={1}>{item.name}</Text>
+                    <View style={styles.trendMeta}>
+                      <View style={[styles.trendDiffBadge, { backgroundColor: '#6C63FF' }]}>
+                        <Text style={styles.trendDiffText}>{item.price > 0 ? `${item.price} F` : 'FCFA'}</Text>
+                      </View>
+                      <View style={styles.trendScoreRow}>
+                        <Ionicons name="time-outline" size={11} color="rgba(255,255,255,0.8)" />
+                        <Text style={styles.trendScore}>{item.estimated_duration}min</Text>
+                      </View>
+                    </View>
+                  </LinearGradient>
+                </TouchableOpacity>
+              )}
+            />
+          ) : (
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Aucune tendance disponible</Text>
           )}
         </View>
 

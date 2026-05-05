@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
+  Alert,
   View,
   Text,
   StyleSheet,
@@ -16,11 +17,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../contexts/ThemeContext';
 import { AppImage } from '../components/AppImage';
+import { favoriteService, hairstyleFavoriteService } from '../services/favoriteService';
 
 const API_BASE_URL = 'https://hairgov2.onrender.com';
 const { width, height } = Dimensions.get('window');
@@ -65,6 +67,10 @@ const HairstylesGalleryScreen = () => {
   useEffect(() => {
     loadHairstyles();
   }, []);
+
+  useFocusEffect(useCallback(() => {
+    loadFavorites();
+  }, []));
 
   useEffect(() => {
     applyFilters(hairstyles, selectedCategory, search);
@@ -113,13 +119,40 @@ const HairstylesGalleryScreen = () => {
     loadHairstyles();
   };
 
-  const toggleFavorite = useCallback((id: string) => {
+  const loadFavorites = async () => {
+    try {
+      const data = await favoriteService.getFavorites();
+      const ids = data
+        .filter((f: any) => f.favorite_type === 'hairstyle')
+        .map((f: any) => f.hairstyle?.id || f.hairstyle_id)
+        .filter(Boolean);
+      setFavorites(new Set(ids));
+    } catch {
+      // silently ignore
+    }
+  };
+
+  const toggleFavorite = useCallback(async (id: string) => {
+    const isFav = favorites.has(id);
     setFavorites(prev => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      isFav ? next.delete(id) : next.add(id);
       return next;
     });
-  }, []);
+    const result = isFav
+      ? await hairstyleFavoriteService.removeFromFavorites(id)
+      : await hairstyleFavoriteService.addToFavorites(id);
+    if (!result.success) {
+      setFavorites(prev => {
+        const next = new Set(prev);
+        isFav ? next.add(id) : next.delete(id);
+        return next;
+      });
+      if (result.error?.code === 'NO_TOKEN' || result.error?.code === 'INVALID_TOKEN') {
+        Alert.alert('Connexion requise', result.error.message);
+      }
+    }
+  }, [favorites]);
 
   const renderCard = ({ item, index }: { item: Hairstyle; index: number }) => {
     const isFav = favorites.has(item.id);
@@ -397,26 +430,19 @@ const HairstylesGalleryScreen = () => {
             <AppImage uri={zoomItem?.photo} style={styles.modalImage} resizeMode="contain" />
           </TouchableOpacity>
 
-          {/* Modal info bar */}
+          {/* Info bar + button stacked in order */}
           {zoomItem && (
-            <View style={styles.modalInfoBar}>
-              <View style={styles.modalInfoLeft}>
-                <Text style={styles.modalInfoName}>{zoomItem.name}</Text>
-                <Text style={styles.modalInfoCategory}>{zoomItem.category}</Text>
+            <View style={styles.modalBottom}>
+              <View style={styles.modalInfoBar}>
+                <View style={styles.modalInfoLeft}>
+                  <Text style={styles.modalInfoName}>{zoomItem.name}</Text>
+                  <Text style={styles.modalInfoCategory}>{zoomItem.category}</Text>
+                </View>
+                <View style={styles.modalInfoRight}>
+                  <Text style={styles.modalInfoPrice}>{zoomItem.price} FCFA</Text>
+                  <Text style={styles.modalInfoDuration}>{zoomItem.estimated_duration} min</Text>
+                </View>
               </View>
-              <View style={styles.modalInfoRight}>
-                <Text style={styles.modalInfoPrice}>{zoomItem.price} FCFA</Text>
-                <Text style={styles.modalInfoDuration}>{zoomItem.estimated_duration} min</Text>
-              </View>
-            </View>
-          )}
-
-          {/* Close + Book */}
-          <SafeAreaView edges={['top', 'bottom']} style={styles.modalControls} pointerEvents="box-none">
-            <TouchableOpacity style={styles.modalClose} onPress={() => setZoomItem(null)}>
-              <Ionicons name="close" size={24} color="white" />
-            </TouchableOpacity>
-            {zoomItem && (
               <TouchableOpacity
                 style={styles.modalBook}
                 onPress={() => {
@@ -429,7 +455,15 @@ const HairstylesGalleryScreen = () => {
                   <Ionicons name="arrow-forward" size={16} color="white" />
                 </LinearGradient>
               </TouchableOpacity>
-            )}
+              <SafeAreaView edges={['bottom']} />
+            </View>
+          )}
+
+          {/* Close button */}
+          <SafeAreaView edges={['top']} style={styles.modalControls} pointerEvents="box-none">
+            <TouchableOpacity style={styles.modalClose} onPress={() => setZoomItem(null)}>
+              <Ionicons name="close" size={24} color="white" />
+            </TouchableOpacity>
           </SafeAreaView>
         </View>
       </Modal>
@@ -698,11 +732,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  modalBottom: {
+    backgroundColor: 'rgba(0,0,0,0.94)',
+  },
   modalBook: {
-    position: 'absolute',
-    bottom: 30,
-    left: 24,
-    right: 24,
+    marginHorizontal: 20,
+    marginTop: 8,
+    marginBottom: 16,
     borderRadius: 16,
     overflow: 'hidden',
   },

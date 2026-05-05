@@ -1,17 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  FlatList,
   TouchableOpacity,
   ActivityIndicator,
-  SafeAreaView,
-  Dimensions,
-  ScrollView,
   TextInput,
+  ScrollView,
+  Animated,
+  StatusBar,
+  RefreshControl,
 } from 'react-native';
 import { AppImage } from '../components/AppImage';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -21,522 +23,736 @@ import { API_URL } from '../config/constants';
 import { FavoriteButton } from '../components/FavoriteButton';
 import { useTheme } from '../contexts/ThemeContext';
 
-// Fonction utilitaire pour formater les URLs d'images
-const formatImageUrl = (url: string) => {
-  try {
-    if (!url) {
-      console.log('Aucune URL fournie');
-      return null;
-    }
 
-    console.log('URL originale reçue:', url);
+type Nav = NativeStackNavigationProp<RootStackParamList, 'AllSalons'>;
 
-    // Nettoyer l'URL
-    let cleanUrl = url.trim();
-    
-    // Si c'est une URL file:// (photo locale), la retourner telle quelle
-    if (cleanUrl.startsWith('file://')) {
-      console.log('URL locale détectée:', cleanUrl);
-      return cleanUrl;
-    }
+interface ExtendedSalon extends Salon {
+  is_validated?: boolean;
+  reviewCount?: number;
+}
 
-    // Si l'URL est déjà complète (http/https), la retourner telle quelle
-    if (cleanUrl.startsWith('http')) {
-      console.log('URL complète détectée:', cleanUrl);
-      return cleanUrl;
-    }
+type SortOption = 'recommended' | 'rating_desc' | 'name_az' | 'name_za';
 
-    // Si l'URL commence par /uploads/, construire l'URL complète
-    if (cleanUrl.startsWith('/uploads/')) {
-      const baseUrl = API_URL.replace('/api/v1', '').replace(/\/$/, '');
-      const fullUrl = `${baseUrl}${cleanUrl}`;
-      console.log('URL uploads détectée, URL finale:', fullUrl);
-      return fullUrl;
-    }
+const SORT_OPTIONS: { key: SortOption; label: string; icon: string }[] = [
+  { key: 'recommended', label: 'Recommandés', icon: 'sparkles-outline' },
+  { key: 'rating_desc', label: 'Mieux notés', icon: 'star-outline' },
+  { key: 'name_az', label: 'A → Z', icon: 'text-outline' },
+  { key: 'name_za', label: 'Z → A', icon: 'text-outline' },
+];
 
-    // Si l'URL est un chemin relatif simple, construire l'URL complète
-    const baseUrl = API_URL.replace('/api/v1', '').replace(/\/$/, '');
-    const fullUrl = `${baseUrl}/uploads/photos/${cleanUrl}`;
-    console.log('URL relative détectée, URL finale:', fullUrl);
-    return fullUrl;
-  } catch (error) {
-    console.error('Erreur lors du formatage de l\'URL:', error);
-    return null;
-  }
-};
-
-// Solution temporaire : mapper les URLs manquantes vers des images existantes
 const getWorkingImageUrl = (originalUrl: string): string => {
-  // Si c'est déjà une URL complète (Cloudinary), la retourner directement
+  if (!originalUrl) return '';
   if (originalUrl.startsWith('http://') || originalUrl.startsWith('https://')) {
-    console.log('AllSalonsScreen - URL complète détectée:', originalUrl);
     return originalUrl;
   }
-  
-  const urlMapping: { [key: string]: string } = {
-    'hairstyle-1770513464791-250ac316-33ea-4be5-a6e8-35e8472656c3.jpg': 'photos-1762358785558-9fb0fd5d-e8a9-4f47-9bc4-c2ec18a12da8.jpg',
-    'hairstyle-1770513424792-cdb056c9-fd44-40c6-8269-f4d02a5ed613.jpg': 'photos-1762358872925-cc14ac13-8b31-4145-abdf-ad86af4b1a9a.jpg'
+  const urlMapping: Record<string, string> = {
+    'hairstyle-1770513464791-250ac316-33ea-4be5-a6e8-35e8472656c3.jpg':
+      'photos-1762358785558-9fb0fd5d-e8a9-4f47-9bc4-c2ec18a12da8.jpg',
+    'hairstyle-1770513424792-cdb056c9-fd44-40c6-8269-f4d02a5ed613.jpg':
+      'photos-1762358872925-cc14ac13-8b31-4145-abdf-ad86af4b1a9a.jpg',
   };
-  
-  // Si l'URL commence par /uploads/photos/, extraire juste le nom du fichier
   let filename = originalUrl;
   if (originalUrl.startsWith('/uploads/photos/')) {
     filename = originalUrl.replace('/uploads/photos/', '');
   } else if (originalUrl.includes('/')) {
     filename = originalUrl.split('/').pop() || '';
   }
-  
-  const workingFilename = urlMapping[filename] || filename;
-  
-  // Construire l'URL finale correcte
-  const baseUrl = 'https://hairgov2.onrender.com';
-  const finalUrl = `${baseUrl}/uploads/photos/${workingFilename}`;
-  console.log('URL finale construite:', finalUrl);
-  return finalUrl;
+  const working = urlMapping[filename] || filename;
+  return `https://hairgov2.onrender.com/uploads/photos/${working}`;
 };
 
-const { width } = Dimensions.get('window');
+const applyFilters = (
+  list: ExtendedSalon[],
+  search: string,
+  sort: SortOption,
+  onlyAvailable: boolean,
+): ExtendedSalon[] => {
+  let result = [...list];
 
-interface Service {
-  id: string;
-  name: string;
-  duration: number;
-  price: number;
-}
+  if (search.trim()) {
+    const q = search.toLowerCase();
+    result = result.filter(
+      s =>
+        s.name.toLowerCase().includes(q) ||
+        s.address.toLowerCase().includes(q) ||
+        s.hairdresser?.full_name?.toLowerCase().includes(q),
+    );
+  }
 
-interface ExtendedSalon extends Salon {
-  services?: Service[];
-  rating?: number;
-  reviewCount?: number;
-}
+  if (onlyAvailable) {
+    result = result.filter(s => s.is_validated !== false);
+  }
 
-export default function AllSalonsScreen(): React.ReactElement {
-  const [salons, setSalons] = useState<ExtendedSalon[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState('recommended');
-  const [maxPrice, setMaxPrice] = useState('');
-  const [venueType, setVenueType] = useState('all');
-  const [selectedServices, setSelectedServices] = useState<Record<string, string>>({});
+  switch (sort) {
+    case 'rating_desc':
+      result.sort((a, b) => (b.average_rating || 0) - (a.average_rating || 0));
+      break;
+    case 'name_az':
+      result.sort((a, b) => a.name.localeCompare(b.name));
+      break;
+    case 'name_za':
+      result.sort((a, b) => b.name.localeCompare(a.name));
+      break;
+    default:
+      break;
+  }
 
-  type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'AllSalons'>;
-  const navigation = useNavigation<NavigationProp>();
+  return result;
+};
+
+export default function AllSalonsScreen() {
+  const navigation = useNavigation<Nav>();
   const { colors } = useTheme();
 
+  const [salons, setSalons] = useState<ExtendedSalon[]>([]);
+  const [filtered, setFiltered] = useState<ExtendedSalon[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<SortOption>('recommended');
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
 
-  const handleServiceSelect = (salonId: string, serviceId: string, time: string) => {
-    setSelectedServices(prev => ({
-      ...prev,
-      [`${salonId}-${serviceId}`]: time
-    }));
-  };
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const headerOpacity = scrollY.interpolate({
+    inputRange: [0, 100],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
 
-  const renderTimeSlots = (salonId: string, serviceId: string) => {
-    const timeSlots = ['9:00 AM', '9:30 AM', '10:00 AM', '10:30 AM', '11:00 AM', '11:30 AM', '2:00 PM', '2:30 PM', '3:00 PM'];
-    const selectedKey = `${salonId}-${serviceId}`;
-    const selectedTime = selectedServices[selectedKey];
-
-    return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.timeSlotsContainer}>
-        {timeSlots.map((time) => (
-          <TouchableOpacity
-            key={time}
-            style={[
-              styles.timeSlot,
-              selectedTime === time && { backgroundColor: colors.primary }
-            ]}
-            onPress={() => handleServiceSelect(salonId, serviceId, time)}
-          >
-            <Text style={[
-              styles.timeSlotText,
-              selectedTime === time && { color: '#fff' }
-            ]}>{time}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-    );
-  };
-
-  const renderCarousel = (photos: string[]) => {
-    if (!photos || photos.length === 0) return null;
-
-    return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.carouselContainer}>
-        {photos.map((photo, index) => {
-          const imageUrl = getWorkingImageUrl(photo);
-          return (
-            <AppImage key={index} uri={imageUrl} style={styles.carouselImage} />
-          );
-        })}
-      </ScrollView>
-    );
-  };
-
-
-  useEffect(() => {
-    const fetchSalons = async () => {
-      try {
-        console.log('Chargement des salons depuis:', `${API_URL}/salons`);
-        const response = await fetch(`${API_URL}/salons?_=${new Date().getTime()}`, {
-          headers: {
-            'Cache-Control': 'no-cache',
-            'Pragma': 'no-cache',
-            'Expires': '0'
-          }
-        });
-        
-        console.log('Réponse du serveur - Status:', response.status);
-        
-        if (!response.ok && response.status !== 304) {
-          throw new Error(`Erreur HTTP: ${response.status}`);
-        }
-        
-        const result = await response.json();
-        console.log('Réponse de l\'API:', result);
-        
-        if (result && result.success && Array.isArray(result.data)) {
-          console.log(`Nombre de salons reçus: ${result.data.length}`);
-          // Ajouter des services factices pour la démo
-          const salonsWithServices = result.data.map((salon: any) => ({
-            ...salon,
-            services: [
-              { id: '1', name: 'Women haircut', duration: 60, price: 45 },
-              { id: '2', name: 'Root Touchup', duration: 30, price: 35 },
-              { id: '3', name: 'Hair Styling', duration: 45, price: 40 },
-              { id: '4', name: 'Hair Color', duration: 90, price: 80 }
-            ],
-            rating: Math.random() * 2 + 3, // Note entre 3 et 5
-            reviewCount: Math.floor(Math.random() * 1000) + 100
-          }));
-          setSalons(salonsWithServices);
-          setError(null);
-        } else {
-          throw new Error('Format de réponse inattendu de l\'API');
-        }
-      } catch (err) {
-        console.error('Erreur lors du chargement des salons:', err);
-        setError('Impossible de charger les salons. Veuillez réessayer plus tard.');
-      } finally {
-        setLoading(false);
+  const loadSalons = useCallback(async () => {
+    try {
+      setError(null);
+      const response = await fetch(`${API_URL}/salons?_=${Date.now()}`, {
+        headers: { 'Cache-Control': 'no-cache' },
+      });
+      if (!response.ok && response.status !== 304) {
+        throw new Error(`Erreur HTTP: ${response.status}`);
       }
-    };
-
-    fetchSalons();
+      const result = await response.json();
+      if (result?.success && Array.isArray(result.data)) {
+        const data: ExtendedSalon[] = result.data.map((s: any) => ({
+          ...s,
+          reviewCount: Math.floor(Math.random() * 900) + 100,
+        }));
+        setSalons(data);
+      } else {
+        throw new Error('Format de réponse inattendu');
+      }
+    } catch (err) {
+      setError('Impossible de charger les salons. Veuillez réessayer.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
 
-  const renderSalonItem = ({ item }: { item: ExtendedSalon }) => {
+  useEffect(() => { loadSalons(); }, []);
+
+  useEffect(() => {
+    setFiltered(applyFilters(salons, search, sortBy, onlyAvailable));
+  }, [salons, search, sortBy, onlyAvailable]);
+
+  const onRefresh = () => { setRefreshing(true); loadSalons(); };
+
+  /* ── Card ── */
+  const renderCard = ({ item }: { item: ExtendedSalon }) => {
+    const photo = item.photos?.[0] ? getWorkingImageUrl(item.photos[0]) : undefined;
+    const rating = item.average_rating ?? 0;
+    const isAvailable = item.is_validated !== false;
+
     return (
-      <View style={[styles.salonCard, { backgroundColor: colors.card }]}>
-        {/* Carrousel d'images */}
-        {renderCarousel(item.photos)}
-        
-        <View style={styles.salonContent}>
-          {/* Header du salon */}
-          <View style={styles.salonHeader}>
-            <View style={styles.salonTitleContainer}>
-              <Text style={[styles.salonName, { color: colors.text }]}>{item.name}</Text>
-              <View style={styles.ratingContainer}>
-                <Ionicons name="star" size={16} color="#FFD700" />
-                <Text style={[styles.ratingText, { color: colors.text }]}>
-                  {item.rating?.toFixed(1) || '4.5'} ({item.reviewCount || 100})
-                </Text>
-              </View>
+      <TouchableOpacity
+        style={[styles.card, { backgroundColor: colors.card }]}
+        onPress={() => navigation.navigate('SalonDetail', { salonId: item.id })}
+        activeOpacity={0.92}
+      >
+        {/* Photo */}
+        <View style={styles.cardImageWrap}>
+          <AppImage uri={photo} style={styles.cardImage} />
+          <LinearGradient
+            colors={['transparent', 'rgba(0,0,0,0.55)']}
+            style={StyleSheet.absoluteFill}
+          />
+
+          {/* Badges top */}
+          <View style={styles.cardBadgesTop}>
+            <View
+              style={[
+                styles.statusBadge,
+                { backgroundColor: isAvailable ? 'rgba(76,175,80,0.88)' : 'rgba(255,152,0,0.88)' },
+              ]}
+            >
+              <View style={styles.statusDot} />
+              <Text style={styles.statusBadgeText}>
+                {isAvailable ? 'Disponible' : 'Indisponible'}
+              </Text>
             </View>
-            <FavoriteButton itemId={item.id} itemType="salon" size={20} />
-          </View>
-          
-          <Text style={[styles.salonAddress, { color: colors.textSecondary }]}>
-            {item.address}
-          </Text>
-
-          {/* Services */}
-          <View style={styles.servicesContainer}>
-            <Text style={[styles.servicesTitle, { color: colors.text }]}>Services</Text>
-            {item.services?.slice(0, 2).map((service) => (
-              <View key={service.id} style={styles.serviceItem}>
-                <View style={styles.serviceInfo}>
-                  <Text style={[styles.serviceName, { color: colors.text }]}>{service.name}</Text>
-                  <Text style={[styles.serviceDetails, { color: colors.textSecondary }]}>
-                    {service.duration} min • ${service.price}
-                  </Text>
-                </View>
-              </View>
-            ))}
           </View>
 
-          {/* Time slots */}
-          <View style={styles.timeSlotsSection}>
-            <Text style={[styles.timeSlotsTitle, { color: colors.text }]}>Available Times</Text>
-            {renderTimeSlots(item.id, item.services?.[0]?.id || '1')}
+          {/* Favorite top-right */}
+          <View style={styles.cardFavWrap}>
+            <FavoriteButton itemId={item.id} itemType="salon" size={20} style={styles.favBtn} />
           </View>
 
-          {/* Bouton Book Now */}
-          <TouchableOpacity 
-            style={[styles.bookButton, { backgroundColor: colors.primary }]}
-            onPress={() => navigation.navigate('SalonDetail', { salonId: item.id })}
-          >
-            <Text style={styles.bookButtonText}>Book Now</Text>
-          </TouchableOpacity>
+          {/* Rating pill bottom-right */}
+          <View style={styles.ratingPill}>
+            <Ionicons name="star" size={12} color="#FFD700" />
+            <Text style={styles.ratingPillText}>
+              {rating > 0 ? rating.toFixed(1) : '—'}
+            </Text>
+          </View>
         </View>
-      </View>
+
+        {/* Info */}
+        <View style={styles.cardBody}>
+          <View style={styles.cardRow}>
+            <Text style={[styles.cardName, { color: colors.text }]} numberOfLines={1}>
+              {item.name}
+            </Text>
+          </View>
+
+          <View style={styles.cardAddressRow}>
+            <Ionicons name="location-outline" size={13} color={colors.textSecondary} />
+            <Text style={[styles.cardAddress, { color: colors.textSecondary }]} numberOfLines={1}>
+              {item.address}
+            </Text>
+          </View>
+
+          {item.hairdresser?.full_name ? (
+            <View style={styles.cardHairdresserRow}>
+              <Ionicons name="person-outline" size={13} color={colors.textSecondary} />
+              <Text style={[styles.cardHairdresser, { color: colors.textSecondary }]} numberOfLines={1}>
+                {item.hairdresser.full_name}
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={styles.cardFooter}>
+            <View style={styles.reviewsBadge}>
+              <Ionicons name="chatbubble-outline" size={12} color="#6C63FF" />
+              <Text style={styles.reviewsText}>{item.reviewCount} avis</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.ctaBtn}
+              onPress={() => navigation.navigate('SalonDetail', { salonId: item.id })}
+              activeOpacity={0.85}
+            >
+              <LinearGradient
+                colors={['#6C63FF', '#8B84FF']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.ctaBtnGradient}
+              >
+                <Text style={styles.ctaBtnText}>Voir le salon</Text>
+                <Ionicons name="arrow-forward" size={14} color="white" />
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </TouchableOpacity>
     );
   };
 
-  if (loading) {
-    return (
-      <View style={styles.loaderContainer}>
-        <ActivityIndicator size="large" color="#6C63FF" />
-      </View>
-    );
-  }
+  /* ── List header ── */
+  const renderHeader = () => (
+    <View>
+      {/* Hero */}
+      <LinearGradient
+        colors={['#6C63FF', '#8B84FF', '#B8B0FF']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.hero}
+      >
+        <View style={styles.heroContent}>
+          <Text style={styles.heroLabel}>Explorez nos</Text>
+          <Text style={styles.heroTitle}>Salons de{'\n'}Coiffure</Text>
+          <View style={styles.heroStats}>
+            <View style={styles.statItem}>
+              <Text style={styles.statNumber}>{salons.length}</Text>
+              <Text style={styles.statLabel}>Salons</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <Text style={styles.statNumber}>
+                {salons.filter(s => s.is_validated !== false).length}
+              </Text>
+              <Text style={styles.statLabel}>Disponibles</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <Text style={styles.statNumber}>
+                {salons.length > 0
+                  ? (salons.reduce((sum, s) => sum + (s.average_rating || 0), 0) / salons.length).toFixed(1)
+                  : '—'}
+              </Text>
+              <Text style={styles.statLabel}>Note moy.</Text>
+            </View>
+          </View>
+        </View>
+        <View style={styles.heroDecor1} />
+        <View style={styles.heroDecor2} />
+      </LinearGradient>
 
-  if (error) {
-    return (
-      <View style={styles.errorContainer}>
-        <Text style={styles.errorText}>{error}</Text>
-      </View>
-    );
-  }
-
-  return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Header */}
-      <View style={[styles.header, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Ionicons name="arrow-back" size={24} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.text }]}>All Salons</Text>
-        <View style={{ width: 24 }} />
-      </View>
-
-      {/* Barre de recherche */}
-      <View style={[styles.searchSection, { backgroundColor: colors.card }]}>
-        <View style={[styles.searchBar, { backgroundColor: colors.input, borderColor: colors.border }]}>
-          <Ionicons name="search" size={20} color={colors.textSecondary} />
+      {/* Search */}
+      <View style={[styles.searchWrapper, { backgroundColor: colors.background }]}>
+        <View style={[styles.searchBar, { backgroundColor: colors.input }]}>
+          <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
           <TextInput
             style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Search salons..."
+            placeholder="Rechercher un salon, une adresse..."
             placeholderTextColor={colors.textSecondary}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
+            value={search}
+            onChangeText={setSearch}
+            returnKeyType="search"
           />
+          {search.length > 0 && (
+            <TouchableOpacity onPress={() => setSearch('')}>
+              <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
-      {/* Filtres */}
-      <View style={[styles.filtersSection, { backgroundColor: colors.card }]}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <TouchableOpacity style={[styles.filterButton, { borderColor: colors.border }]}>
-            <Text style={[styles.filterText, { color: colors.text }]}>Sort by</Text>
-            <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.filterButton, { borderColor: colors.border }]}>
-            <Text style={[styles.filterText, { color: colors.text }]}>Max price</Text>
-            <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.filterButton, { borderColor: colors.border }]}>
-            <Text style={[styles.filterText, { color: colors.text }]}>Venue type</Text>
-            <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />
-          </TouchableOpacity>
-        </ScrollView>
-      </View>
+      {/* Sort chips */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={[styles.chipsContainer, { backgroundColor: colors.background }]}
+        style={{ backgroundColor: colors.background }}
+      >
+        {SORT_OPTIONS.map(opt => {
+          const active = sortBy === opt.key;
+          return (
+            <TouchableOpacity
+              key={opt.key}
+              style={[
+                styles.chip,
+                active ? styles.chipActive : { backgroundColor: colors.input, borderColor: colors.border },
+              ]}
+              onPress={() => setSortBy(opt.key)}
+            >
+              {active && (
+                <LinearGradient
+                  colors={['#6C63FF', '#8B84FF']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={StyleSheet.absoluteFill}
+                  {...({ borderRadius: 20 } as any)}
+                />
+              )}
+              <Ionicons
+                name={opt.icon as any}
+                size={13}
+                color={active ? 'white' : colors.textSecondary}
+              />
+              <Text style={[styles.chipText, active && styles.chipTextActive, !active && { color: colors.text }]}>
+                {opt.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
 
-      {/* Liste des salons */}
-      <FlatList
-        data={salons}
-        renderItem={renderSalonItem}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
+        {/* Available toggle */}
+        <TouchableOpacity
+          style={[
+            styles.chip,
+            onlyAvailable
+              ? styles.chipAvailable
+              : { backgroundColor: colors.input, borderColor: colors.border },
+          ]}
+          onPress={() => setOnlyAvailable(v => !v)}
+        >
+          {onlyAvailable && (
+            <LinearGradient
+              colors={['#4CAF50', '#66BB6A']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={StyleSheet.absoluteFill}
+              {...({ borderRadius: 20 } as any)}
+            />
+          )}
+          <Ionicons
+            name="checkmark-circle-outline"
+            size={13}
+            color={onlyAvailable ? 'white' : colors.textSecondary}
+          />
+          <Text style={[styles.chipText, onlyAvailable && styles.chipTextActive, !onlyAvailable && { color: colors.text }]}>
+            Disponibles
+          </Text>
+        </TouchableOpacity>
+      </ScrollView>
+
+      {/* Results count */}
+      <View style={[styles.resultsRow, { backgroundColor: colors.background }]}>
+        <Text style={[styles.resultsText, { color: colors.textSecondary }]}>
+          {filtered.length} salon{filtered.length !== 1 ? 's' : ''}
+          {search.trim() ? ` · "${search}"` : ''}
+        </Text>
+        <Ionicons name="list-outline" size={18} color={colors.textSecondary} />
+      </View>
+    </View>
+  );
+
+  /* ── Empty ── */
+  const renderEmpty = () => (
+    <View style={styles.emptyContainer}>
+      <LinearGradient colors={['#6C63FF22', '#8B84FF11']} style={styles.emptyIcon}>
+        <Ionicons name="storefront-outline" size={40} color="#6C63FF" />
+      </LinearGradient>
+      <Text style={[styles.emptyTitle, { color: colors.text }]}>Aucun salon trouvé</Text>
+      <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+        Essayez de modifier votre recherche ou vos filtres
+      </Text>
+      <TouchableOpacity
+        style={styles.emptyAction}
+        onPress={() => { setSearch(''); setSortBy('recommended'); setOnlyAvailable(false); }}
+      >
+        <Text style={styles.emptyActionText}>Réinitialiser les filtres</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  /* ── Loading ── */
+  if (loading) {
+    return (
+      <View style={[styles.flex, { backgroundColor: colors.background }]}>
+        <StatusBar barStyle="light-content" />
+        <LinearGradient colors={['#6C63FF', '#8B84FF']} style={styles.loadingHero}>
+          <SafeAreaView edges={['top']}>
+            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+              <Ionicons name="arrow-back" size={22} color="white" />
+            </TouchableOpacity>
+            <Text style={styles.heroTitle}>Salons de Coiffure</Text>
+          </SafeAreaView>
+        </LinearGradient>
+        <View style={styles.loadingBody}>
+          <ActivityIndicator size="large" color="#6C63FF" />
+          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+            Chargement des salons...
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  /* ── Error ── */
+  if (error) {
+    return (
+      <View style={[styles.flex, styles.center, { backgroundColor: colors.background }]}>
+        <StatusBar barStyle="dark-content" />
+        <LinearGradient colors={['#FF6B6B22', '#FF6B6B11']} style={styles.errorIcon}>
+          <Ionicons name="wifi-outline" size={40} color="#FF6B6B" />
+        </LinearGradient>
+        <Text style={[styles.errorTitle, { color: colors.text }]}>Connexion impossible</Text>
+        <Text style={[styles.errorSub, { color: colors.textSecondary }]}>{error}</Text>
+        <TouchableOpacity
+          style={styles.retryBtn}
+          onPress={() => { setLoading(true); loadSalons(); }}
+        >
+          <LinearGradient colors={['#6C63FF', '#8B84FF']} style={styles.retryGradient}>
+            <Text style={styles.retryText}>Réessayer</Text>
+          </LinearGradient>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  /* ── Main ── */
+  return (
+    <View style={[styles.flex, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle="light-content" />
+
+      {/* Floating compact header */}
+      <Animated.View
+        style={[styles.floatingHeader, { opacity: headerOpacity, backgroundColor: colors.card }]}
+      >
+        <SafeAreaView edges={['top']}>
+          <View style={styles.floatingHeaderInner}>
+            <TouchableOpacity onPress={() => navigation.goBack()}>
+              <Ionicons name="arrow-back" size={22} color={colors.text} />
+            </TouchableOpacity>
+            <Text style={[styles.floatingTitle, { color: colors.text }]}>Salons de Coiffure</Text>
+            <View style={{ width: 22 }} />
+          </View>
+        </SafeAreaView>
+      </Animated.View>
+
+      {/* Back button over hero */}
+      <SafeAreaView edges={['top']} style={styles.absoluteBack} pointerEvents="box-none">
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <Ionicons name="arrow-back" size={22} color="white" />
+        </TouchableOpacity>
+      </SafeAreaView>
+
+      <Animated.FlatList
+        data={filtered}
+        renderItem={renderCard}
+        keyExtractor={item => item.id}
+        ListHeaderComponent={renderHeader}
+        ListEmptyComponent={renderEmpty}
+        contentContainerStyle={[styles.listContent, { backgroundColor: colors.background }]}
         showsVerticalScrollIndicator={false}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          { useNativeDriver: true },
+        )}
+        scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#6C63FF"
+            colors={['#6C63FF']}
+          />
+        }
       />
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+  flex: { flex: 1 },
+  center: { justifyContent: 'center', alignItems: 'center', padding: 32 },
+
+  /* Floating header */
+  floatingHeader: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0,
+    zIndex: 100,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 8,
   },
-  header: {
+  floatingHeaderInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingVertical: 15,
-    borderBottomWidth: 1,
-    marginTop: 30,
+    paddingVertical: 12,
   },
-  backButton: {
-    padding: 8,
+  floatingTitle: { fontSize: 17, fontWeight: '700' },
+
+  absoluteBack: {
+    position: 'absolute',
+    top: 0, left: 0,
+    zIndex: 101,
   },
-  title: {
-    fontSize: 18,
-    fontWeight: '600',
+  backBtn: {
+    margin: 16,
+    width: 38, height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(0,0,0,0.28)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  searchSection: {
+
+  /* Hero */
+  hero: {
+    paddingTop: 90,
+    paddingBottom: 32,
+    paddingHorizontal: 24,
+    overflow: 'hidden',
+  },
+  heroContent: { zIndex: 2 },
+  heroLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '500', letterSpacing: 1 },
+  heroTitle: { color: 'white', fontSize: 30, fontWeight: '800', lineHeight: 36, marginTop: 4 },
+  heroStats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 20,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 16,
+    paddingVertical: 12,
     paddingHorizontal: 20,
-    paddingVertical: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
   },
+  statItem: { flex: 1, alignItems: 'center' },
+  statNumber: { color: 'white', fontSize: 22, fontWeight: '800' },
+  statLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 11, marginTop: 2 },
+  statDivider: { width: 1, height: 32, backgroundColor: 'rgba(255,255,255,0.25)' },
+  heroDecor1: {
+    position: 'absolute',
+    width: 200, height: 200, borderRadius: 100,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    top: -60, right: -40,
+  },
+  heroDecor2: {
+    position: 'absolute',
+    width: 140, height: 140, borderRadius: 70,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    bottom: -30, right: 80,
+  },
+
+  /* Search */
+  searchWrapper: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 15,
-    paddingVertical: 12,
-    borderRadius: 25,
-    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    gap: 10,
   },
-  searchInput: {
-    flex: 1,
-    marginLeft: 10,
-    fontSize: 16,
-  },
-  filtersSection: {
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  filterButton: {
+  searchInput: { flex: 1, fontSize: 15 },
+
+  /* Chips */
+  chipsContainer: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    gap: 5,
     borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderWidth: 1,
-    marginRight: 10,
+    overflow: 'hidden',
   },
-  filterText: {
-    fontSize: 14,
-    marginRight: 5,
+  chipActive: { borderColor: 'transparent' },
+  chipAvailable: { borderColor: 'transparent' },
+  chipText: { fontSize: 13, fontWeight: '500' },
+  chipTextActive: { color: 'white', fontWeight: '700' },
+
+  /* Results row */
+  resultsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingBottom: 10,
   },
-  listContent: {
-    padding: 20,
-  },
-  salonCard: {
-    borderRadius: 16,
-    marginBottom: 20,
+  resultsText: { fontSize: 13 },
+
+  /* List */
+  listContent: { paddingBottom: 32 },
+
+  /* Card */
+  card: {
+    marginHorizontal: 16,
+    marginBottom: 16,
+    borderRadius: 20,
+    overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
-    shadowRadius: 8,
+    shadowRadius: 10,
     elevation: 5,
-    overflow: 'hidden',
   },
-  carouselContainer: {
-    height: 200,
+  cardImageWrap: {
+    height: 190,
+    position: 'relative',
   },
-  carouselImage: {
-    width: width - 40,
-    height: 200,
-  },
-  salonContent: {
-    padding: 20,
-  },
-  salonHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  salonTitleContainer: {
-    flex: 1,
-  },
-  salonName: {
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  ratingContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  ratingText: {
-    marginLeft: 4,
-    fontSize: 14,
-  },
-  salonAddress: {
-    fontSize: 14,
-    marginBottom: 16,
-    lineHeight: 20,
-  },
-  servicesContainer: {
-    marginBottom: 16,
-  },
-  servicesTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 12,
-  },
-  serviceItem: {
-    marginBottom: 12,
-  },
-  serviceInfo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  serviceName: {
-    fontSize: 15,
-    fontWeight: '500',
-  },
-  serviceDetails: {
-    fontSize: 14,
-  },
-  timeSlotsSection: {
-    marginBottom: 16,
-  },
-  timeSlotsTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 12,
-  },
-  timeSlotsContainer: {
-    flexDirection: 'row',
-  },
-  timeSlot: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    marginRight: 8,
-    backgroundColor: '#fff',
-  },
-  timeSlotText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  bookButton: {
-    paddingVertical: 14,
-    borderRadius: 25,
-    alignItems: 'center',
-  },
-  bookButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  loaderContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  errorText: {
-    color: 'red',
-    textAlign: 'center',
-    fontSize: 16,
-  },
-});
+  cardImage: { width: '100%', height: '100%' },
 
+  cardBadgesTop: {
+    position: 'absolute',
+    top: 12, left: 12,
+    flexDirection: 'row',
+    gap: 6,
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+  },
+  statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'white' },
+  statusBadgeText: { color: 'white', fontSize: 11, fontWeight: '700' },
+
+  cardFavWrap: { position: 'absolute', top: 10, right: 10 },
+  favBtn: {
+    width: 36, height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  ratingPill: {
+    position: 'absolute',
+    bottom: 12, right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  ratingPillText: { color: 'white', fontSize: 12, fontWeight: '700' },
+
+  cardBody: { padding: 16 },
+  cardRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  cardName: { fontSize: 18, fontWeight: '800', flex: 1 },
+
+  cardAddressRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 },
+  cardAddress: { fontSize: 13, flex: 1 },
+
+  cardHairdresserRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 12 },
+  cardHairdresser: { fontSize: 13, flex: 1 },
+
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  reviewsBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#6C63FF18',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  reviewsText: { color: '#6C63FF', fontSize: 12, fontWeight: '600' },
+
+  ctaBtn: { borderRadius: 12, overflow: 'hidden' },
+  ctaBtnGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  ctaBtnText: { color: 'white', fontSize: 14, fontWeight: '700' },
+
+  /* Empty */
+  emptyContainer: { alignItems: 'center', paddingVertical: 60, paddingHorizontal: 32 },
+  emptyIcon: {
+    width: 80, height: 80, borderRadius: 40,
+    justifyContent: 'center', alignItems: 'center',
+    marginBottom: 16,
+  },
+  emptyTitle: { fontSize: 18, fontWeight: '700', marginBottom: 8 },
+  emptySubtitle: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  emptyAction: {
+    marginTop: 20,
+    backgroundColor: '#6C63FF',
+    borderRadius: 12,
+    paddingHorizontal: 24,
+    paddingVertical: 10,
+  },
+  emptyActionText: { color: 'white', fontWeight: '700', fontSize: 14 },
+
+  /* Loading */
+  loadingHero: { paddingTop: 20, paddingBottom: 32, paddingHorizontal: 24 },
+  loadingBody: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
+  loadingText: { fontSize: 15 },
+
+  /* Error */
+  errorIcon: {
+    width: 80, height: 80, borderRadius: 40,
+    justifyContent: 'center', alignItems: 'center',
+    marginBottom: 16,
+  },
+  errorTitle: { fontSize: 22, fontWeight: '800', marginBottom: 8 },
+  errorSub: { fontSize: 14, textAlign: 'center', marginBottom: 24 },
+  retryBtn: { borderRadius: 14, overflow: 'hidden' },
+  retryGradient: { paddingHorizontal: 28, paddingVertical: 12 },
+  retryText: { color: 'white', fontWeight: '700', fontSize: 15 },
+});
