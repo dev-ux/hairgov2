@@ -294,7 +294,7 @@ exports.createBooking = async (req, res) => {
     await transaction.commit();
 
     // Envoyer notification au coiffeur
-    await notificationService.sendToHairdresser(
+    await notificationService.sendPushNotification(
       selectedHairdresser.user_id,
       'Nouvelle demande de prestation',
       `${client_name} souhaite un service ${service_type === 'home' ? 'à domicile' : 'en salon'}`,
@@ -496,7 +496,7 @@ exports.acceptBooking = async (req, res) => {
 
     // Notifier le client
     if (booking.client_id) {
-      await notificationService.sendToClient(
+      await notificationService.sendPushNotification(
         booking.client_id,
         'Réservation acceptée',
         'Votre coiffeur arrive bientôt !',
@@ -582,7 +582,7 @@ exports.rejectBooking = async (req, res) => {
 
     // Notifier le client
     if (booking.client_id) {
-      await notificationService.sendToClient(
+      await notificationService.sendPushNotification(
         booking.client_id,
         'Réservation rejetée',
         'Le coiffeur n\'est pas disponible. Recherche d\'une alternative...',
@@ -654,7 +654,7 @@ exports.startBooking = async (req, res) => {
 
     // Notifier le client
     if (booking.client_id) {
-      await notificationService.sendToClient(
+      await notificationService.sendPushNotification(
         booking.client_id,
         'Prestation démarrée',
         'Votre coiffeur a commencé la prestation',
@@ -752,7 +752,7 @@ exports.completeBooking = async (req, res) => {
 
     // Notifier le client pour évaluation
     if (booking.client_id) {
-      await notificationService.sendToClient(
+      await notificationService.sendPushNotification(
         booking.client_id,
         'Prestation terminée',
         'N\'oubliez pas d\'évaluer votre coiffeur !',
