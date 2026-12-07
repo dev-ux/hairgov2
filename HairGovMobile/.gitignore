@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# visuels App Store (captures, en-tête) — générés localement
+/store-assets
