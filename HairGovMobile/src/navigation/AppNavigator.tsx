@@ -9,7 +9,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Onboarding1 } from '../screens/Onboarding1';
 import { Onboarding2 } from '../screens/Onboarding2';
 import { Onboarding3 } from '../screens/Onboarding3';
-import HomeScreen from '../screens/HomeScreen';
+import ClientHomeScreen from '../screens/ClientHomeScreen';
+import WelcomeScreen from '../screens/WelcomeScreen';
+import { ui } from '../theme/ui';
 import MapScreen from '../screens/MapScreen';
 import { RegisterScreen } from '../screens/auth/RegisterScreen';
 import { VerifyOtpScreen } from '../screens/auth/VerifyOtpScreen';
@@ -50,7 +52,8 @@ export type RootStackParamList = {
   Onboarding3: undefined;
   // Authentification
   Welcome: undefined;
-  Login: undefined;
+  Account: undefined;
+  Login: { userType?: 'client' | 'coiffeur' } | undefined;
   Register: { userType?: 'client' | 'coiffeur' };
   VerifyOtp: { email?: string; phone: string; userId?: string };
   ForgotPassword: undefined;
@@ -99,72 +102,33 @@ export type RootStackParamList = {
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<RootStackParamList>();
 
-// Bottom Tab Navigator
+// Bottom Tab Navigator — interface client
+const TAB_ICONS: Record<string, [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap]> = {
+  Home: ['home', 'home-outline'],
+  Barber: ['search', 'search-outline'],
+  Bookings: ['calendar', 'calendar-outline'],
+  Account: ['person', 'person-outline'],
+};
+
 const MainTabs = () => {
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
-        tabBarIcon: ({ focused, color, size }) => {
-          let iconName: keyof typeof Ionicons.glyphMap = 'home';
-
-          if (route.name === 'Home') {
-            iconName = focused ? 'home' : 'home-outline';
-          } else if (route.name === 'Barber') {
-            iconName = focused ? 'cut' : 'cut-outline';
-          } else if (route.name === 'Booking') {
-            iconName = focused ? 'calendar' : 'calendar-outline';
-          } else if (route.name === 'Map') {
-            iconName = focused ? 'map' : 'map-outline';
-          }
-
-          return <Ionicons name={iconName} size={size} color={color} />;
-        },
-        tabBarActiveTintColor: '#FF6B6B',
-        tabBarInactiveTintColor: 'gray',
         headerShown: false,
+        tabBarActiveTintColor: ui.ink,
+        tabBarInactiveTintColor: '#A3A3AD',
+        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+        tabBarStyle: { backgroundColor: '#fff', borderTopColor: ui.border },
+        tabBarIcon: ({ focused, color, size }) => {
+          const [active, inactive] = TAB_ICONS[route.name] ?? ['ellipse', 'ellipse-outline'];
+          return <Ionicons name={focused ? active : inactive} size={size} color={focused ? ui.primary : color} />;
+        },
       })}
     >
-      <Tab.Screen 
-        name="Home" 
-        component={HomeScreen} 
-        options={{ 
-          title: 'Accueil',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home" size={size} color={color} />
-          )
-        }} 
-      />
-      <Tab.Screen 
-        name="Map" 
-        component={MapScreen} 
-        options={{ 
-          title: 'Carte',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="location" size={size} color={color} />
-          )
-        }} 
-      />
-      <Tab.Screen 
-        name="Barber" 
-        component={BarberListScreen} 
-        options={{ 
-          title: 'Nos Coiffeurs',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="cut" size={size} color={color} />
-          )
-        }} 
-      />
-    
-      <Tab.Screen
-        name="Bookings"
-        component={BookingsScreen}
-        options={{
-          title: 'Réservations',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="calendar" size={size} color={color} />
-          )
-        }}
-      />
+      <Tab.Screen name="Home" component={ClientHomeScreen} options={{ title: 'Accueil' }} />
+      <Tab.Screen name="Barber" component={BarberListScreen} options={{ title: 'Recherche' }} />
+      <Tab.Screen name="Bookings" component={BookingsScreen} options={{ title: 'Rendez-vous' }} />
+      <Tab.Screen name="Account" component={ProfileScreen} options={{ title: 'Compte' }} />
     </Tab.Navigator>
   );
 };
@@ -173,12 +137,14 @@ export const AppNavigator = () => {
   return (
     <NavigationContainer>
       <Stack.Navigator 
-        initialRouteName="Onboarding1"
+        initialRouteName="Welcome"
         screenOptions={{
           headerShown: false,
           animation: 'fade',
         }}
       >
+        <Stack.Screen name="Welcome" component={WelcomeScreen} />
+        <Stack.Screen name="Map" component={MapScreen} options={{ animation: 'slide_from_right' }} />
         <Stack.Screen 
           name="Onboarding1" 
           component={Onboarding1} 

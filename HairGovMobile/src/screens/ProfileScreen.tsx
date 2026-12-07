@@ -16,7 +16,8 @@ import { AppImage } from '../components/AppImage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import { GuestPrompt, useIsGuest } from '../components/GuestPrompt';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
@@ -58,6 +59,8 @@ const getProfileImageUrl = (profilePhoto?: string, profilePicture?: string): str
 
 const ProfileScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const route = useRoute();
+  const isGuest = useIsGuest();
   const { user, updateUser, logout } = useAuth();
   const { colors } = useTheme();
 
@@ -187,6 +190,16 @@ const ProfileScreen = () => {
   const profileImageUrlCacheBusted = profileImageUrl ? `${profileImageUrl}?v=${photoVersion}` : null;
   const currentPhotoUri = editPhoto || profileImageUrl;
 
+  if (isGuest) {
+    return (
+      <GuestPrompt
+        icon="person-outline"
+        title="Votre compte Scizz"
+        message="Connectez-vous pour gérer votre profil, vos favoris et vos informations."
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false}>
@@ -194,9 +207,13 @@ const ProfileScreen = () => {
         {/* Header gradient */}
         <LinearGradient colors={['#6C63FF', '#8B84FF']} style={styles.headerGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
           <View style={styles.headerTop}>
-            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-              <Ionicons name="arrow-back" size={22} color="#fff" />
-            </TouchableOpacity>
+            {route.name === 'Account' ? (
+              <View style={{ width: 36 }} />
+            ) : (
+              <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+                <Ionicons name="arrow-back" size={22} color="#fff" />
+              </TouchableOpacity>
+            )}
             <Text style={styles.headerTitle}>Mon Profil</Text>
             <TouchableOpacity style={styles.editBtn} onPress={openEditModal}>
               <Ionicons name="create-outline" size={18} color="#fff" />

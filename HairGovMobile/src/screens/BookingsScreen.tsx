@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { GuestPrompt, useIsGuest } from '../components/GuestPrompt';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../config/constants';
 
@@ -218,6 +219,7 @@ export const BookingsScreen = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
+  const isGuest = useIsGuest();
 
   const [detailModal, setDetailModal] = useState<{ visible: boolean; booking: Booking | null }>({
     visible: false,
@@ -413,6 +415,16 @@ export const BookingsScreen = () => {
       </View>
     );
   };
+
+  if (isGuest) {
+    return (
+      <GuestPrompt
+        icon="calendar-outline"
+        title="Vos rendez-vous"
+        message="Connectez-vous pour réserver un coiffeur et suivre vos rendez-vous."
+      />
+    );
+  }
 
   if (loading) {
     return (

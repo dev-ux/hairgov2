@@ -196,7 +196,12 @@ const MapScreen = ({ navigation }: any) => {
           end={{ x: 1, y: 0 }}
         >
           <View style={styles.headerContent}>
-            <View>
+            {navigation.canGoBack() && (
+              <TouchableOpacity style={styles.locateBtn} onPress={() => navigation.goBack()}>
+                <Ionicons name="arrow-back" size={22} color="#fff" />
+              </TouchableOpacity>
+            )}
+            <View style={{ flex: 1, marginHorizontal: 12 }}>
               <Text style={styles.headerTitle}>Carte des Salons</Text>
               <Text style={styles.headerSubtitle}>
                 {salons.length} salon{salons.length > 1 ? 's' : ''} autour de vous
