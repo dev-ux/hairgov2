@@ -53,6 +53,12 @@ const fetchWithRetry = async (url: string, options: RequestInit, retries = 4, de
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       const response = await fetch(url, options);
+      // Render renvoie 502/503 pendant le réveil du service
+      if ((response.status === 502 || response.status === 503) && attempt < retries) {
+        console.log(`🔄 Serveur en démarrage (${response.status}), nouvelle tentative ${attempt}/${retries - 1} dans ${delayMs / 1000}s...`);
+        await sleep(delayMs);
+        continue;
+      }
       return response;
     } catch (err: any) {
       const isNetworkError = err?.message === 'Network request failed';
@@ -79,9 +85,18 @@ export const AuthService = {
         body: JSON.stringify({ phone, password }),
       });
 
-      const data = await response.json();
+      const text = await response.text();
+      let data: any = null;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        data = null;
+      }
 
-      if (!response.ok) {
+      if (!response.ok || !data) {
+        if (response.status >= 500 || !data) {
+          throw new Error(`Serveur indisponible (${response.status}). Réessayez dans quelques minutes.`);
+        }
         throw new Error(data.message || 'Échec de la connexion');
       }
 
