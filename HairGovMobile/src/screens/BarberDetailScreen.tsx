@@ -350,7 +350,7 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
     overflow: 'visible',
   },
-  heroBg: { ...StyleSheet.absoluteFillObject },
+  heroBg: { ...StyleSheet.absoluteFill },
   heroNav: {
     position: 'absolute',
     top: 0, left: 0, right: 0,

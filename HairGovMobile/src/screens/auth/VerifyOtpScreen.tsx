@@ -55,7 +55,7 @@ export const VerifyOtpScreen = () => {
 
   // Gérer le compte à rebours pour le renvoi du code
   useEffect(() => {
-    let timer: NodeJS.Timeout;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     
     if (resendDisabled && countdown > 0) {
       timer = setTimeout(() => setCountdown(countdown - 1), 1000);
@@ -186,7 +186,7 @@ export const VerifyOtpScreen = () => {
     }
   };
 
-  const inputRefs = React.useRef<Array<TextInput | null>>([]);
+  const inputRefs = React.useRef<Array<React.ComponentRef<typeof TextInput> | null>>([]);
 
   return (
     <KeyboardAvoidingView 

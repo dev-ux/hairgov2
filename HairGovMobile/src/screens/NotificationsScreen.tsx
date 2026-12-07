@@ -266,7 +266,7 @@ export default function NotificationsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <StatusBar barStyle="light-content" backgroundColor="#6C63FF" />
+      <StatusBar barStyle="light-content" />
 
       <LinearGradient
         colors={['#6C63FF', '#8B84FF', '#B0AAFF']}

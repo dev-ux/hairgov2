@@ -366,7 +366,7 @@ export default function HomeScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: '#6C63FF' }}>
-      <StatusBar barStyle="light-content" backgroundColor="#6C63FF" />
+      <StatusBar barStyle="light-content" />
 
       <ScrollView
         style={{ flex: 1, backgroundColor: colors.background }}
@@ -771,7 +771,7 @@ export default function HomeScreen() {
               contentContainerStyle={styles.horizontalList}
               renderItem={({ item }) => (
                 <TouchableOpacity style={styles.trendCard} activeOpacity={0.92}>
-                  <AppImage uri={item.image} style={StyleSheet.absoluteFillObject} />
+                  <AppImage uri={item.image} style={StyleSheet.absoluteFill} />
                   <LinearGradient
                     colors={['transparent', 'rgba(0,0,0,0.82)']}
                     style={styles.trendGrad}
@@ -813,7 +813,7 @@ export default function HomeScreen() {
                   activeOpacity={0.92}
                   onPress={() => navigation.navigate('HairstyleDetail', { hairstyleId: item.id })}
                 >
-                  <AppImage uri={formatImageUrl(item.photo)} style={StyleSheet.absoluteFillObject} />
+                  <AppImage uri={formatImageUrl(item.photo)} style={StyleSheet.absoluteFill} />
                   <LinearGradient
                     colors={['transparent', 'rgba(0,0,0,0.82)']}
                     style={styles.trendGrad}
@@ -880,7 +880,7 @@ export default function HomeScreen() {
                   onPress={() => navigation.navigate('HairstyleDetail', { hairstyleId: item.id })}
                   activeOpacity={0.92}
                 >
-                  <AppImage uri={formatImageUrl(item.photo)} style={StyleSheet.absoluteFillObject} />
+                  <AppImage uri={formatImageUrl(item.photo)} style={StyleSheet.absoluteFill} />
                   <LinearGradient
                     colors={['transparent', 'rgba(0,0,0,0.76)']}
                     style={styles.hairstyleGrad}
@@ -1456,7 +1456,7 @@ const styles = StyleSheet.create({
 
   /* ── Add hairstyle modal ── */
   modalOverlay: { flex: 1, justifyContent: 'flex-end' },
-  modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
+  modalBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.45)' },
   modalSheet: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
