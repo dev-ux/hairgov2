@@ -159,7 +159,9 @@ exports.registerHairdresser = async (req, res) => {
       user_type: 'hairdresser',
       profile_photo,
       is_verified: isAdminCreation, // Vérification automatique si création par admin
-      is_active: isAdminCreation ? is_active : false // Activer le compte si création par admin
+      // Le coiffeur qui s'inscrit lui-même peut se connecter tout de suite : il reste
+      // invisible des clients tant que registration_status n'est pas 'approved'.
+      is_active: isAdminCreation ? is_active !== false : true
     });
 
     // Convertir la date de naissance du format DD/MM/YYYY vers YYYY-MM-DD si nécessaire
@@ -298,15 +300,7 @@ exports.login = async (req, res) => {
 
     // Pour les coiffeurs, vérifier le statut d'inscription
     if (user.user_type === 'hairdresser' && user.hairdresserProfile) {
-      if (user.hairdresserProfile.registration_status === 'pending') {
-        return res.status(403).json({
-          success: false,
-          error: {
-            code: 'REGISTRATION_PENDING',
-            message: 'Votre inscription est en attente de validation'
-          }
-        });
-      }
+      // 'pending' : connexion autorisée, le profil n'est pas visible des clients avant validation
       if (user.hairdresserProfile.registration_status === 'rejected') {
         return res.status(403).json({
           success: false,
@@ -446,6 +440,60 @@ exports.refreshToken = async (req, res) => {
         message: 'Refresh token invalide ou expiré'
       }
     });
+  }
+};
+
+/**
+ * Suppression du compte par l'utilisateur (exigence App Store).
+ * Les données personnelles sont effacées ; l'historique des réservations est conservé anonymisé.
+ */
+exports.deleteAccount = async (req, res) => {
+  const transaction = await db.sequelize.transaction();
+  try {
+    const user = await User.findByPk(req.userId, { transaction });
+    if (!user) {
+      await transaction.rollback();
+      return res.status(404).json({ success: false, error: { code: 'USER_NOT_FOUND', message: 'Utilisateur introuvable' } });
+    }
+
+    // Numéro fictif unique (+999 n'est attribué à aucun pays) pour libérer le vrai numéro
+    const placeholderPhone = `+999${Date.now().toString().slice(-11)}`;
+    await user.update({
+      full_name: 'Compte supprimé',
+      phone: placeholderPhone,
+      email: null,
+      profile_photo: null,
+      fcm_token: null,
+      password_hash: jwt.sign({ deleted: user.id, at: Date.now() }, process.env.JWT_SECRET),
+      is_active: false,
+      is_verified: false
+    }, { transaction });
+
+    if (user.user_type === 'hairdresser') {
+      const hairdresser = await Hairdresser.findOne({ where: { user_id: user.id }, transaction });
+      if (hairdresser) {
+        await hairdresser.update({
+          is_available: false,
+          registration_status: 'rejected',
+          residential_address: 'Supprimé',
+          date_of_birth: null,
+          id_card_number: null,
+          id_card_photo: null,
+          latitude: null,
+          longitude: null
+        }, { transaction });
+        if (db.Salon) {
+          await db.Salon.update({ is_validated: false }, { where: { hairdresser_id: hairdresser.id }, transaction });
+        }
+      }
+    }
+
+    await transaction.commit();
+    res.status(200).json({ success: true, message: 'Votre compte a été supprimé' });
+  } catch (error) {
+    await transaction.rollback();
+    console.error('Delete account error:', error);
+    res.status(500).json({ success: false, error: { code: 'DELETE_ACCOUNT_ERROR', message: 'Erreur lors de la suppression du compte' } });
   }
 };
 

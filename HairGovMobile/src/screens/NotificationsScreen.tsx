@@ -5,19 +5,17 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  ActivityIndicator,
-  StatusBar,
+  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { API_URL } from '../config/constants';
-import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { getHairdresserBookings, Reservation } from '../services/hairdresser.service';
 import { RootStackParamList } from '../navigation/AppNavigator';
+import { ui, radius, type } from '../theme/ui';
+import { Screen, ScreenHeader, Chip, Badge, BOOKING_STATUS, EmptyState, ErrorBox, Loading } from '../components/kit';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -36,22 +34,15 @@ type Notification = {
 
 type Filter = 'all' | 'unread' | 'read' | 'bookings';
 
-const TYPE_CONFIG: Record<string, { icon: string; colors: [string, string]; label: string }> = {
-  booking:     { icon: 'calendar',            colors: ['#6C63FF', '#8B84FF'], label: 'Réservation' },
-  appointment: { icon: 'calendar',            colors: ['#6C63FF', '#8B84FF'], label: 'Rendez-vous' },
-  promotion:   { icon: 'pricetag',            colors: ['#FF9800', '#FFB74D'], label: 'Promotion' },
-  system:      { icon: 'information-circle',  colors: ['#4CAF50', '#66BB6A'], label: 'Système' },
-  payment:     { icon: 'card',                colors: ['#00BCD4', '#26C6DA'], label: 'Paiement' },
-  default:     { icon: 'notifications',       colors: ['#6C63FF', '#8B84FF'], label: 'Notification' },
-};
+type IconName = keyof typeof Ionicons.glyphMap;
 
-const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
-  pending:     { label: 'En attente',  color: '#FF9800' },
-  confirmed:   { label: 'Confirmé',   color: '#2196F3' },
-  in_progress: { label: 'En cours',   color: '#6C63FF' },
-  completed:   { label: 'Terminé',    color: '#4CAF50' },
-  cancelled:   { label: 'Annulé',     color: '#F44336' },
-  rejected:    { label: 'Rejeté',     color: '#F44336' },
+const TYPE_CONFIG: Record<string, { icon: IconName; label: string }> = {
+  booking:     { icon: 'calendar-outline',           label: 'Réservation' },
+  appointment: { icon: 'calendar-outline',           label: 'Rendez-vous' },
+  promotion:   { icon: 'pricetag-outline',           label: 'Promotion' },
+  system:      { icon: 'information-circle-outline', label: 'Information' },
+  payment:     { icon: 'card-outline',               label: 'Paiement' },
+  default:     { icon: 'notifications-outline',      label: 'Notification' },
 };
 
 const getConfig = (type?: string) => TYPE_CONFIG[type ?? ''] ?? TYPE_CONFIG.default;
@@ -61,7 +52,7 @@ const formatRelativeTime = (time: string) => {
   if (isNaN(date.getTime())) return time;
   const diff = Date.now() - date.getTime();
   const mins = Math.floor(diff / 60000);
-  if (mins < 1)  return 'À l\'instant';
+  if (mins < 1)  return 'À l’instant';
   if (mins < 60) return `Il y a ${mins} min`;
   const hours = Math.floor(mins / 60);
   if (hours < 24) return `Il y a ${hours}h`;
@@ -80,8 +71,6 @@ const formatDateTime = (iso: string) => {
 
 export default function NotificationsScreen() {
   const navigation = useNavigation<Nav>();
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const isHairdresser = user?.user_type === 'hairdresser';
 
@@ -101,10 +90,10 @@ export default function NotificationsScreen() {
       if (result.success && result.data) {
         setNotifications(result.data);
       } else {
-        setError('Impossible de charger les notifications');
+        setError('Impossible de charger vos notifications.');
       }
     } catch {
-      setError('Vérifiez votre connexion et réessayez');
+      setError('Vérifiez votre connexion et réessayez.');
     } finally {
       setLoading(false);
     }
@@ -176,28 +165,25 @@ export default function NotificationsScreen() {
     const cfg = getConfig(item.type);
     return (
       <TouchableOpacity
-        style={[styles.card, { backgroundColor: colors.card }, !item.read && styles.cardUnread]}
+        style={[styles.card, !item.read && styles.cardUnread]}
         onPress={() => handleNotifPress(item)}
-        activeOpacity={0.88}
+        activeOpacity={0.85}
       >
-        {!item.read && <View style={styles.cardAccent} />}
-        <LinearGradient colors={cfg.colors} style={styles.iconCircle}>
-          <Ionicons name={cfg.icon as any} size={20} color="white" />
-        </LinearGradient>
+        <View style={styles.iconCircle}>
+          <Ionicons name={cfg.icon} size={22} color={ui.primary} />
+        </View>
         <View style={styles.cardBody}>
           <View style={styles.cardTop}>
-            <Text style={[styles.cardTitle, { color: colors.text }, !item.read && styles.cardTitleBold]} numberOfLines={1}>
+            <Text style={[styles.cardTitle, !item.read && styles.cardTitleBold]} numberOfLines={1}>
               {item.title}
             </Text>
             <Text style={styles.cardTime}>{formatRelativeTime(item.date ?? item.time)}</Text>
           </View>
-          <Text style={[styles.cardMessage, { color: colors.textSecondary }]} numberOfLines={2}>
+          <Text style={styles.cardMessage} numberOfLines={2}>
             {item.message}
           </Text>
           <View style={styles.cardFooter}>
-            <View style={[styles.typePill, { backgroundColor: cfg.colors[0] + '18' }]}>
-              <Text style={[styles.typePillText, { color: cfg.colors[0] }]}>{cfg.label}</Text>
-            </View>
+            <Badge label={cfg.label} tone={item.read ? 'neutral' : 'primary'} />
             {!item.read && <View style={styles.unreadDot} />}
           </View>
         </View>
@@ -206,45 +192,39 @@ export default function NotificationsScreen() {
   };
 
   const renderBooking = ({ item }: { item: Reservation }) => {
-    const sc = STATUS_CONFIG[item.status] ?? { label: item.status, color: '#999' };
+    const sc = BOOKING_STATUS[item.status] ?? { label: item.status, tone: 'neutral' as const };
     const isNew = item.status === 'pending';
     return (
       <TouchableOpacity
-        style={[styles.card, { backgroundColor: colors.card }, isNew && styles.cardUnread]}
+        style={[styles.card, isNew && styles.cardUnread]}
         onPress={() => handleBookingPress(item)}
-        activeOpacity={0.88}
+        activeOpacity={0.85}
       >
-        {isNew && <View style={[styles.cardAccent, { backgroundColor: '#FF9800' }]} />}
-
-        <LinearGradient colors={['#FF6B6B', '#FF8E53']} style={styles.iconCircle}>
-          <Ionicons name="cut" size={20} color="white" />
-        </LinearGradient>
+        <View style={styles.iconCircle}>
+          <Ionicons name="cut-outline" size={22} color={ui.primary} />
+        </View>
 
         <View style={styles.cardBody}>
           <View style={styles.cardTop}>
-            <Text style={[styles.cardTitle, { color: colors.text }, isNew && styles.cardTitleBold]} numberOfLines={1}>
+            <Text style={[styles.cardTitle, isNew && styles.cardTitleBold]} numberOfLines={1}>
               {item.client_name}
             </Text>
-            <View style={[styles.statusBadge, { backgroundColor: sc.color }]}>
-              <Text style={styles.statusBadgeText}>{sc.label}</Text>
-            </View>
+            <Badge label={sc.label} tone={sc.tone} />
           </View>
 
-          <Text style={[styles.cardMessage, { color: colors.textSecondary }]} numberOfLines={1}>
-            {item.hairstyle?.name || 'Service'} · {item.service_type === 'home' ? 'À domicile' : 'En salon'}
+          <Text style={styles.cardMessage} numberOfLines={1}>
+            {item.hairstyle?.name || 'Prestation'} · {item.service_type === 'home' ? 'À domicile' : 'En salon'}
           </Text>
 
           <View style={styles.bookingMeta}>
             <View style={styles.metaRow}>
-              <Ionicons name="time-outline" size={12} color={colors.textSecondary} />
-              <Text style={[styles.metaText, { color: colors.textSecondary }]}>
-                {formatDateTime(item.scheduled_time)}
-              </Text>
+              <Ionicons name="time-outline" size={14} color={ui.muted} />
+              <Text style={styles.metaText}>{formatDateTime(item.scheduled_time)}</Text>
             </View>
             <View style={styles.metaRow}>
-              <Ionicons name="cash-outline" size={12} color="#4CAF50" />
-              <Text style={[styles.metaText, { color: '#4CAF50', fontWeight: '700' }]}>
-                {item.client_price.toLocaleString()} FCFA
+              <Ionicons name="cash-outline" size={14} color={ui.ink} />
+              <Text style={[styles.metaText, styles.price]}>
+                {item.client_price.toLocaleString('fr-FR')} FCFA
               </Text>
             </View>
           </View>
@@ -264,109 +244,55 @@ export default function NotificationsScreen() {
     { key: 'read',   label: 'Lues' },
   ];
 
+  const headerAction = !showingBookings && unreadCount > 0 ? (
+    <TouchableOpacity onPress={handleMarkAll} hitSlop={12} accessibilityLabel="Tout marquer comme lu">
+      <Ionicons name="checkmark-done" size={24} color={ui.ink} />
+    </TouchableOpacity>
+  ) : showingBookings ? (
+    <TouchableOpacity onPress={fetchBookings} hitSlop={12} accessibilityLabel="Actualiser">
+      <Ionicons name="refresh" size={24} color={ui.ink} />
+    </TouchableOpacity>
+  ) : null;
+
+  const subtitle = showingBookings
+    ? pendingCount > 0 ? `${pendingCount} réservation${pendingCount > 1 ? 's' : ''} en attente` : null
+    : unreadCount > 0 ? `${unreadCount} non lue${unreadCount > 1 ? 's' : ''}` : null;
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <StatusBar barStyle="light-content" />
+    <Screen>
+      <ScreenHeader title="Notifications" onBack={() => navigation.goBack()} right={headerAction} />
 
-      <LinearGradient
-        colors={['#6C63FF', '#8B84FF', '#B0AAFF']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.header, { paddingTop: insets.top + 10 }]}
-      >
-        <View style={styles.heroBg1} />
-        <View style={styles.heroBg2} />
+      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
 
-        <View style={styles.headerRow}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-            <Ionicons name="arrow-back" size={22} color="white" />
-          </TouchableOpacity>
-
-          <View style={styles.headerCenter}>
-            <Text style={styles.headerTitle}>Notifications</Text>
-            {unreadCount > 0 && !showingBookings && (
-              <View style={styles.badgePill}>
-                <Text style={styles.badgePillText}>{unreadCount} nouvelles</Text>
-              </View>
-            )}
-            {showingBookings && pendingCount > 0 && (
-              <View style={[styles.badgePill, { backgroundColor: 'rgba(255,152,0,0.35)' }]}>
-                <Text style={styles.badgePillText}>{pendingCount} en attente</Text>
-              </View>
-            )}
-          </View>
-
-          {!showingBookings && unreadCount > 0 ? (
-            <TouchableOpacity style={styles.markAllBtn} onPress={handleMarkAll}>
-              <Ionicons name="checkmark-done" size={20} color="white" />
-            </TouchableOpacity>
-          ) : showingBookings ? (
-            <TouchableOpacity style={styles.markAllBtn} onPress={fetchBookings}>
-              <Ionicons name="refresh" size={20} color="white" />
-            </TouchableOpacity>
-          ) : (
-            <View style={{ width: 40 }} />
-          )}
-        </View>
-
-        {/* Filter tabs */}
-        <View style={styles.filterRow}>
-          {FILTERS.map(f => {
-            const active = filter === f.key;
-            return (
-              <TouchableOpacity
-                key={f.key}
-                style={[styles.filterTab, active && styles.filterTabActive]}
-                onPress={() => setFilter(f.key)}
-              >
-                <Text style={[styles.filterTabText, active && styles.filterTabTextActive]}>
-                  {f.label}
-                </Text>
-                {f.badge && f.badge > 0 ? (
-                  <View style={[styles.filterBadge, active && styles.filterBadgeActive]}>
-                    <Text style={[styles.filterBadgeText, active && styles.filterBadgeTextActive]}>
-                      {f.badge}
-                    </Text>
-                  </View>
-                ) : null}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </LinearGradient>
+      {/* Filtres */}
+      <View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {FILTERS.map(f => (
+            <Chip
+              key={f.key}
+              label={f.badge && f.badge > 0 ? `${f.label} (${f.badge})` : f.label}
+              active={filter === f.key}
+              onPress={() => setFilter(f.key)}
+            />
+          ))}
+        </ScrollView>
+      </View>
 
       {isLoading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#6C63FF" />
-          <Text style={[styles.centerText, { color: colors.textSecondary }]}>Chargement…</Text>
-        </View>
+        <Loading full />
       ) : !showingBookings && error ? (
-        <View style={styles.center}>
-          <LinearGradient colors={['#FF6B6B22', '#FF6B6B11']} style={styles.stateIcon}>
-            <Ionicons name="cloud-offline-outline" size={36} color="#FF6B6B" />
-          </LinearGradient>
-          <Text style={[styles.centerTitle, { color: colors.text }]}>Oups !</Text>
-          <Text style={[styles.centerText, { color: colors.textSecondary }]}>{error}</Text>
-          <TouchableOpacity style={styles.retryBtn} onPress={fetchNotifications}>
-            <LinearGradient colors={['#6C63FF', '#8B84FF']} style={styles.retryGrad}>
-              <Ionicons name="refresh" size={16} color="white" />
-              <Text style={styles.retryText}>Réessayer</Text>
-            </LinearGradient>
-          </TouchableOpacity>
+        <View style={styles.state}>
+          <ErrorBox message={error} onRetry={fetchNotifications} />
         </View>
       ) : listData.length === 0 ? (
-        <View style={styles.center}>
-          <LinearGradient colors={['#EEF0FF', '#D8D5FF']} style={styles.stateIcon}>
-            <Ionicons name={showingBookings ? 'calendar-outline' : 'notifications-off-outline'} size={36} color="#6C63FF" />
-          </LinearGradient>
-          <Text style={[styles.centerTitle, { color: colors.text }]}>
-            {showingBookings ? 'Aucune réservation' : 'Tout est calme ici'}
-          </Text>
-          <Text style={[styles.centerText, { color: colors.textSecondary }]}>
-            {showingBookings
-              ? 'Les nouvelles réservations apparaîtront ici'
-              : filter === 'unread' ? 'Aucune notification non lue' : 'Vous n\'avez aucune notification'}
-          </Text>
+        <View style={styles.state}>
+          <EmptyState
+            icon={showingBookings ? 'calendar-outline' : 'notifications-off-outline'}
+            title={showingBookings ? 'Aucune réservation' : 'Aucune notification'}
+            text={showingBookings
+              ? 'Les nouvelles réservations apparaîtront ici.'
+              : filter === 'unread' ? 'Vous avez tout lu.' : 'Vous n’avez aucune notification pour le moment.'}
+          />
         </View>
       ) : (
         <FlatList
@@ -378,136 +304,48 @@ export default function NotificationsScreen() {
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
-          ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+          ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
         />
       )}
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-    overflow: 'hidden',
-  },
-  heroBg1: {
-    position: 'absolute', width: 200, height: 200, borderRadius: 100,
-    backgroundColor: 'rgba(255,255,255,0.06)', top: -80, right: -50,
-  },
-  heroBg2: {
-    position: 'absolute', width: 130, height: 130, borderRadius: 65,
-    backgroundColor: 'rgba(255,255,255,0.05)', bottom: -40, left: -30,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 18,
-  },
-  backBtn: {
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    justifyContent: 'center', alignItems: 'center',
-  },
-  headerCenter: { flex: 1, alignItems: 'center' },
-  headerTitle: { fontSize: 20, fontWeight: '800', color: 'white' },
-  badgePill: {
-    marginTop: 4, backgroundColor: 'rgba(255,255,255,0.25)',
-    borderRadius: 10, paddingHorizontal: 10, paddingVertical: 2,
-  },
-  badgePillText: { fontSize: 11, color: 'white', fontWeight: '700' },
-  markAllBtn: {
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    justifyContent: 'center', alignItems: 'center',
-  },
+  subtitle: { ...type.secondary, textAlign: 'center', marginTop: -6, marginBottom: 6 },
+  filterRow: { paddingHorizontal: 20, paddingVertical: 8, gap: 8 },
 
-  filterRow: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderRadius: 14,
-    padding: 4,
-    gap: 4,
-  },
-  filterTab: {
-    flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: 'center',
-    flexDirection: 'row', justifyContent: 'center', gap: 5,
-  },
-  filterTabActive: { backgroundColor: 'white' },
-  filterTabText: { fontSize: 12, fontWeight: '600', color: 'rgba(255,255,255,0.75)' },
-  filterTabTextActive: { color: '#6C63FF' },
-  filterBadge: {
-    backgroundColor: 'rgba(255,255,255,0.3)',
-    borderRadius: 8, paddingHorizontal: 5, paddingVertical: 1,
-  },
-  filterBadgeActive: { backgroundColor: '#FF6B6B' },
-  filterBadgeText: { fontSize: 10, color: 'white', fontWeight: '800' },
-  filterBadgeTextActive: { color: 'white' },
-
-  list: { padding: 16, paddingTop: 14 },
+  list: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 40 },
 
   card: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    borderRadius: 18,
-    padding: 14,
-    gap: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.07,
-    shadowRadius: 8,
-    elevation: 3,
-    overflow: 'hidden',
-  },
-  cardUnread: {
+    backgroundColor: ui.white,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: '#6C63FF18',
+    borderColor: ui.border,
+    padding: 16,
+    gap: 14,
   },
-  cardAccent: {
-    position: 'absolute',
-    left: 0, top: 0, bottom: 0,
-    width: 3,
-    backgroundColor: '#6C63FF',
-    borderTopLeftRadius: 18,
-    borderBottomLeftRadius: 18,
-  },
+  cardUnread: { backgroundColor: ui.surface, borderColor: ui.surface },
   iconCircle: {
-    width: 44, height: 44, borderRadius: 14,
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: ui.primarySoft,
     justifyContent: 'center', alignItems: 'center',
-    flexShrink: 0,
   },
   cardBody: { flex: 1 },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  cardTitle: { fontSize: 14, fontWeight: '600', flex: 1, marginRight: 8 },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 },
+  cardTitle: { fontSize: 16, fontWeight: '600', color: ui.ink, flex: 1 },
   cardTitleBold: { fontWeight: '800' },
-  cardTime: { fontSize: 11, color: '#999', flexShrink: 0 },
-  cardMessage: { fontSize: 13, lineHeight: 18, marginBottom: 8 },
+  cardTime: { ...type.caption },
+  cardMessage: { ...type.secondary, marginBottom: 10 },
   cardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  typePill: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-  typePillText: { fontSize: 11, fontWeight: '700' },
-  unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#6C63FF' },
-
-  statusBadge: {
-    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8,
-  },
-  statusBadgeText: { fontSize: 11, color: 'white', fontWeight: '700' },
+  unreadDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: ui.primary },
 
   bookingMeta: { gap: 4 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  metaText: { fontSize: 12 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  metaText: { fontSize: 13, color: ui.muted },
+  price: { color: ui.ink, fontWeight: '700' },
 
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40, gap: 12 },
-  stateIcon: {
-    width: 80, height: 80, borderRadius: 28,
-    justifyContent: 'center', alignItems: 'center',
-  },
-  centerTitle: { fontSize: 18, fontWeight: '800', marginTop: 4 },
-  centerText: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
-  retryBtn: { borderRadius: 14, overflow: 'hidden', marginTop: 8 },
-  retryGrad: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 20, paddingVertical: 12,
-  },
-  retryText: { color: 'white', fontSize: 14, fontWeight: '700' },
+  state: { paddingHorizontal: 20, paddingTop: 24 },
 });

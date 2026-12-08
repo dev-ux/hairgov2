@@ -58,7 +58,7 @@ export const GuestPrompt = ({ icon, title, message }: Props) => {
 };
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#fff' },
+  root: { flex: 1, backgroundColor: ui.white },
   content: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
   iconCircle: {
     width: 96, height: 96, borderRadius: 48, backgroundColor: ui.primarySoft,
@@ -68,7 +68,7 @@ const styles = StyleSheet.create({
   message: { fontSize: 16, lineHeight: 23, color: ui.muted, textAlign: 'center', marginTop: 10, marginBottom: 32 },
   button: { alignSelf: 'stretch', height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   primary: { backgroundColor: ui.primary },
-  primaryText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  primaryText: { color: ui.white, fontSize: 17, fontWeight: '700' },
   dark: { backgroundColor: ui.ink },
-  darkText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  darkText: { color: ui.white, fontSize: 17, fontWeight: '700' },
 });

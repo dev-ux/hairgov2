@@ -1,14 +1,12 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   TouchableOpacity,
   Alert,
   ScrollView,
   Linking,
-  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -17,6 +15,8 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import { acceptBooking, startBooking, completeBooking } from '../services/hairdresser.service';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../config/constants';
+import { ui, type } from '../theme/ui';
+import { Screen, ScreenHeader, Button, Card, Badge, BOOKING_STATUS } from '../components/kit';
 
 interface ReservationDetail {
   id: string;
@@ -45,22 +45,13 @@ interface Props {
   };
 }
 
-const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
-  pending: { label: 'En attente', color: '#FF9800' },
-  accepted: { label: 'Acceptée', color: '#2196F3' },
-  in_progress: { label: 'En cours', color: '#6C63FF' },
-  completed: { label: 'Terminée', color: '#4CAF50' },
-  cancelled: { label: 'Annulée', color: '#F44336' },
-  rejected: { label: 'Refusée', color: '#F44336' },
-};
-
 export default function ReservationDetailScreen({ route }: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { reservation: initialReservation } = route.params;
   const [reservation, setReservation] = useState(initialReservation);
   const [loading, setLoading] = useState(false);
 
-  const statusConfig = STATUS_CONFIG[reservation.status || 'pending'];
+  const statusConfig = BOOKING_STATUS[reservation.status || 'pending'] ?? { label: reservation.status ?? '', tone: 'neutral' as const };
 
   const handleCall = () => {
     if (reservation.phoneNumber) {
@@ -71,9 +62,9 @@ export default function ReservationDetailScreen({ route }: Props) {
   const handleAcceptBooking = async () => {
     Alert.alert(
       'Accepter la réservation',
-      'Confirmez-vous l\'acceptation de cette réservation ?',
+      'Voulez-vous accepter cette réservation ?',
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: 'Retour', style: 'cancel' },
         {
           text: 'Accepter',
           onPress: async () => {
@@ -85,7 +76,7 @@ export default function ReservationDetailScreen({ route }: Props) {
                 Alert.alert('Réservation acceptée', 'Le client a été notifié.');
               }
             } catch (error: any) {
-              Alert.alert('Erreur', error?.message || 'Impossible d\'accepter la réservation');
+              Alert.alert('Erreur', error?.message || 'Impossible d’accepter la réservation.');
             } finally {
               setLoading(false);
             }
@@ -98,9 +89,9 @@ export default function ReservationDetailScreen({ route }: Props) {
   const handleStartBooking = async () => {
     Alert.alert(
       'Démarrer la prestation',
-      'Confirmez-vous le début de la prestation ?',
+      'Voulez-vous démarrer la prestation ?',
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: 'Retour', style: 'cancel' },
         {
           text: 'Démarrer',
           onPress: async () => {
@@ -112,7 +103,7 @@ export default function ReservationDetailScreen({ route }: Props) {
                 Alert.alert('Prestation démarrée', 'La prestation est maintenant en cours.');
               }
             } catch (error: any) {
-              Alert.alert('Erreur', error?.message || 'Impossible de démarrer la prestation');
+              Alert.alert('Erreur', error?.message || 'Impossible de démarrer la prestation.');
             } finally {
               setLoading(false);
             }
@@ -125,9 +116,9 @@ export default function ReservationDetailScreen({ route }: Props) {
   const handleCompleteBooking = async () => {
     Alert.alert(
       'Terminer la prestation',
-      'Confirmez-vous la fin de la prestation ?',
+      'Voulez-vous terminer la prestation ?',
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: 'Retour', style: 'cancel' },
         {
           text: 'Terminer',
           onPress: async () => {
@@ -137,13 +128,13 @@ export default function ReservationDetailScreen({ route }: Props) {
               if (response.success) {
                 setReservation(prev => ({ ...prev, status: 'completed' }));
                 Alert.alert(
-                  'Prestation terminée !',
-                  'Bravo ! Le client sera invité à vous noter.',
+                  'Prestation terminée',
+                  'Le client sera invité à vous laisser un avis.',
                   [{ text: 'OK', onPress: () => navigation.goBack() }]
                 );
               }
             } catch (error: any) {
-              Alert.alert('Erreur', error?.message || 'Impossible de terminer la prestation');
+              Alert.alert('Erreur', error?.message || 'Impossible de terminer la prestation.');
             } finally {
               setLoading(false);
             }
@@ -156,11 +147,11 @@ export default function ReservationDetailScreen({ route }: Props) {
   const handleCancelReservation = async () => {
     Alert.alert(
       'Annuler la réservation',
-      'Êtes-vous sûr de vouloir annuler cette réservation ?',
+      'Voulez-vous vraiment annuler cette réservation ?',
       [
-        { text: 'Non', style: 'cancel' },
+        { text: 'Retour', style: 'cancel' },
         {
-          text: 'Oui, annuler',
+          text: 'Annuler la réservation',
           style: 'destructive',
           onPress: async () => {
             try {
@@ -175,14 +166,14 @@ export default function ReservationDetailScreen({ route }: Props) {
               });
               const result = await response.json();
               if (result.success) {
-                Alert.alert('Annulée', 'La réservation a été annulée.', [
+                Alert.alert('Réservation annulée', 'La réservation a été annulée.', [
                   { text: 'OK', onPress: () => navigation.goBack() },
                 ]);
               } else {
-                Alert.alert('Erreur', result.message || 'Impossible d\'annuler');
+                Alert.alert('Erreur', result.message || 'Impossible d’annuler la réservation.');
               }
             } catch {
-              Alert.alert('Erreur', 'Une erreur est survenue');
+              Alert.alert('Erreur', 'Vérifiez votre connexion et réessayez.');
             } finally {
               setLoading(false);
             }
@@ -192,162 +183,113 @@ export default function ReservationDetailScreen({ route }: Props) {
     );
   };
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color="#333" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Détail réservation</Text>
-        <View style={styles.headerSpacer} />
-      </View>
+  const detail = (icon: keyof typeof Ionicons.glyphMap, text: string) => (
+    <View style={styles.detailRow}>
+      <Ionicons name={icon} size={20} color={ui.primary} />
+      <Text style={styles.detailText}>{text}</Text>
+    </View>
+  );
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+  const closed = reservation.status === 'completed' || reservation.status === 'cancelled' || reservation.status === 'rejected';
+
+  return (
+    <Screen edges={['top', 'bottom']}>
+      <ScreenHeader title="Réservation" onBack={() => navigation.goBack()} />
+
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Statut */}
-        <View style={[styles.statusBanner, { backgroundColor: statusConfig.color + '18' }]}>
-          <View style={[styles.statusDot, { backgroundColor: statusConfig.color }]} />
-          <Text style={[styles.statusLabel, { color: statusConfig.color }]}>
-            {statusConfig.label}
-          </Text>
-        </View>
+        <Badge label={statusConfig.label} tone={statusConfig.tone} />
 
         {/* Client */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Client</Text>
+        <Text style={styles.sectionTitle}>Client</Text>
+        <Card>
           <View style={styles.clientRow}>
             <View style={styles.avatarPlaceholder}>
-              <Ionicons name="person" size={28} color="#6C63FF" />
+              <Ionicons name="person-outline" size={26} color={ui.primary} />
             </View>
             <View style={styles.clientInfo}>
               <Text style={styles.clientName}>{reservation.clientName}</Text>
               {reservation.phoneNumber && (
                 <TouchableOpacity style={styles.phoneRow} onPress={handleCall}>
-                  <Ionicons name="call-outline" size={16} color="#6C63FF" />
                   <Text style={styles.phoneText}>{reservation.phoneNumber}</Text>
                 </TouchableOpacity>
               )}
             </View>
             {reservation.phoneNumber && (
-              <TouchableOpacity style={styles.callBtn} onPress={handleCall}>
-                <Ionicons name="call" size={20} color="#fff" />
+              <TouchableOpacity style={styles.callBtn} onPress={handleCall} accessibilityLabel="Appeler le client">
+                <Ionicons name="call" size={20} color={ui.white} />
               </TouchableOpacity>
             )}
           </View>
-        </View>
+        </Card>
 
         {/* Prestation */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Prestation</Text>
-          <View style={styles.detailRow}>
-            <Ionicons name="cut-outline" size={18} color="#6C63FF" />
-            <Text style={styles.detailText}>
-              {reservation.hairstyleName || reservation.description}
-            </Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Ionicons name="cash-outline" size={18} color="#6C63FF" />
-            <Text style={styles.detailText}>{reservation.price}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Ionicons
-              name={reservation.locationPreference === 'domicile' ? 'home-outline' : 'business-outline'}
-              size={18}
-              color="#6C63FF"
-            />
-            <Text style={styles.detailText}>
-              {reservation.locationPreference === 'domicile' ? 'À domicile' : 'En salon'}
-            </Text>
-          </View>
-          {reservation.clientCoordinates?.address && (
-            <View style={styles.detailRow}>
-              <Ionicons name="location-outline" size={18} color="#6C63FF" />
-              <Text style={styles.detailText}>{reservation.clientCoordinates.address}</Text>
-            </View>
+        <Text style={styles.sectionTitle}>Prestation</Text>
+        <Card>
+          {detail('cut-outline', reservation.hairstyleName || reservation.description)}
+          {detail('cash-outline', reservation.price)}
+          {detail(
+            reservation.locationPreference === 'domicile' ? 'home-outline' : 'storefront-outline',
+            reservation.locationPreference === 'domicile' ? 'À domicile' : 'En salon',
           )}
-          {reservation.date && (
-            <View style={styles.detailRow}>
-              <Ionicons name="calendar-outline" size={18} color="#6C63FF" />
-              <Text style={styles.detailText}>
-                {reservation.date}{reservation.time ? ` à ${reservation.time}` : ''}
-              </Text>
-            </View>
-          )}
-        </View>
+          {reservation.clientCoordinates?.address
+            ? detail('location-outline', reservation.clientCoordinates.address)
+            : null}
+          {reservation.date
+            ? detail('calendar-outline', `${reservation.date}${reservation.time ? ` à ${reservation.time}` : ''}`)
+            : null}
+        </Card>
 
         {/* Actions selon statut */}
-        <View style={styles.actionsCard}>
+        <View style={styles.actions}>
           {reservation.status === 'pending' && (
-            <TouchableOpacity
-              style={[styles.actionBtn, styles.acceptBtn]}
+            <Button
+              label="Accepter la réservation"
+              icon="checkmark-circle-outline"
               onPress={handleAcceptBooking}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <>
-                  <Ionicons name="checkmark-circle" size={22} color="#fff" />
-                  <Text style={styles.actionBtnText}>Accepter la réservation</Text>
-                </>
-              )}
-            </TouchableOpacity>
+              loading={loading}
+            />
           )}
 
           {reservation.status === 'accepted' && (
-            <TouchableOpacity
-              style={[styles.actionBtn, styles.startBtn]}
+            <Button
+              label="Démarrer la prestation"
+              icon="play-circle-outline"
               onPress={handleStartBooking}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <>
-                  <Ionicons name="play-circle" size={22} color="#fff" />
-                  <Text style={styles.actionBtnText}>Démarrer la prestation</Text>
-                </>
-              )}
-            </TouchableOpacity>
+              loading={loading}
+            />
           )}
 
           {reservation.status === 'in_progress' && (
-            <TouchableOpacity
-              style={[styles.actionBtn, styles.completeBtn]}
+            <Button
+              label="Terminer la prestation"
+              icon="checkmark-done"
+              variant="dark"
               onPress={handleCompleteBooking}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <>
-                  <Ionicons name="checkmark-circle" size={22} color="#fff" />
-                  <Text style={styles.actionBtnText}>Terminer la prestation</Text>
-                </>
-              )}
-            </TouchableOpacity>
+              loading={loading}
+            />
           )}
 
           {(reservation.status === 'pending' || reservation.status === 'accepted') && (
-            <TouchableOpacity
-              style={[styles.actionBtn, styles.cancelBtn]}
+            <Button
+              label="Annuler la réservation"
+              icon="close-circle-outline"
+              variant="danger"
               onPress={handleCancelReservation}
               disabled={loading}
-            >
-              <Ionicons name="close-circle-outline" size={22} color="#F44336" />
-              <Text style={[styles.actionBtnText, styles.cancelBtnText]}>
-                Annuler la réservation
-              </Text>
-            </TouchableOpacity>
+            />
           )}
 
-          {(reservation.status === 'completed' || reservation.status === 'cancelled' || reservation.status === 'rejected') && (
+          {closed && (
             <View style={styles.finalState}>
-              <Ionicons
-                name={reservation.status === 'completed' ? 'checkmark-circle' : 'close-circle'}
-                size={40}
-                color={reservation.status === 'completed' ? '#4CAF50' : '#F44336'}
-              />
-              <Text style={styles.finalStateText}>
+              <View style={[styles.finalIcon, { backgroundColor: reservation.status === 'completed' ? ui.successSoft : ui.dangerSoft }]}>
+                <Ionicons
+                  name={reservation.status === 'completed' ? 'checkmark' : 'close'}
+                  size={30}
+                  color={reservation.status === 'completed' ? ui.success : ui.danger}
+                />
+              </View>
+              <Text style={type.headline}>
                 {reservation.status === 'completed'
                   ? 'Prestation terminée'
                   : 'Réservation clôturée'}
@@ -356,95 +298,37 @@ export default function ReservationDetailScreen({ route }: Props) {
           )}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6fa' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  backButton: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: '600', color: '#333' },
-  headerSpacer: { width: 32 },
-  scroll: { flex: 1 },
-  scrollContent: { padding: 16, gap: 14 },
-  statusBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 14,
-    borderRadius: 14,
-  },
-  statusDot: { width: 10, height: 10, borderRadius: 5 },
-  statusLabel: { fontSize: 15, fontWeight: '700' },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  cardTitle: { fontSize: 13, fontWeight: '700', color: '#999', marginBottom: 12, textTransform: 'uppercase', letterSpacing: 0.5 },
-  clientRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  scrollContent: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40 },
+  sectionTitle: { ...type.section, marginTop: 26, marginBottom: 12 },
+  clientRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   avatarPlaceholder: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: '#f0eeff',
+    backgroundColor: ui.primarySoft,
     justifyContent: 'center',
     alignItems: 'center',
   },
   clientInfo: { flex: 1 },
-  clientName: { fontSize: 17, fontWeight: '700', color: '#333', marginBottom: 4 },
-  phoneRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  phoneText: { fontSize: 14, color: '#6C63FF' },
+  clientName: { ...type.headline, fontSize: 17, marginBottom: 2 },
+  phoneRow: { flexDirection: 'row', alignItems: 'center' },
+  phoneText: { fontSize: 15, color: ui.primary, fontWeight: '600' },
   callBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#6C63FF',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: ui.primary,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  detailRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 10 },
-  detailText: { flex: 1, fontSize: 15, color: '#444', lineHeight: 22 },
-  actionsCard: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
-    gap: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  actionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    paddingVertical: 14,
-    borderRadius: 14,
-  },
-  acceptBtn: { backgroundColor: '#6C63FF' },
-  startBtn: { backgroundColor: '#2196F3' },
-  completeBtn: { backgroundColor: '#4CAF50' },
-  cancelBtn: { backgroundColor: '#FFF0F0', borderWidth: 1, borderColor: '#F44336' },
-  actionBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
-  cancelBtnText: { color: '#F44336' },
+  detailRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 8 },
+  detailText: { ...type.body, flex: 1 },
+  actions: { marginTop: 28, gap: 12 },
   finalState: { alignItems: 'center', paddingVertical: 20, gap: 10 },
-  finalStateText: { fontSize: 16, fontWeight: '600', color: '#666' },
+  finalIcon: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
 });

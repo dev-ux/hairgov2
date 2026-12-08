@@ -6,12 +6,9 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 
 // Import des écrans
-import { Onboarding1 } from '../screens/Onboarding1';
-import { Onboarding2 } from '../screens/Onboarding2';
-import { Onboarding3 } from '../screens/Onboarding3';
 import ClientHomeScreen from '../screens/ClientHomeScreen';
 import WelcomeScreen from '../screens/WelcomeScreen';
-import { ui } from '../theme/ui';
+import { ui, headerOptions } from '../theme/ui';
 import MapScreen from '../screens/MapScreen';
 import { RegisterScreen } from '../screens/auth/RegisterScreen';
 import { VerifyOtpScreen } from '../screens/auth/VerifyOtpScreen';
@@ -32,7 +29,16 @@ import SettingsScreen from '../screens/SettingsScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import NotificationDetailScreen from '../screens/NotificationDetailScreen';
 import AllSalonsScreen from '../screens/AllSalonsScreen';
-import BarberHomePage from '../screens/BarberHomePage';
+import ProIntroScreen from '../screens/pro/ProIntroScreen';
+import ProRegisterScreen from '../screens/pro/ProRegisterScreen';
+import ProHomeScreen from '../screens/pro/ProHomeScreen';
+import ProRequestsScreen from '../screens/pro/ProRequestsScreen';
+import ProAgendaScreen from '../screens/pro/ProAgendaScreen';
+import ProProfileScreen from '../screens/pro/ProProfileScreen';
+import ProActivityScreen from '../screens/pro/ProActivityScreen';
+import ProHistoryScreen from '../screens/pro/ProHistoryScreen';
+import ProInfoScreen from '../screens/pro/ProInfoScreen';
+import BarberSalonTab from '../components/BarberSalonTab';
 import ReservationDetailScreen from '../screens/ReservationDetailScreen';
 import LoginScreen from '@screens/auth/LoginScreen';
 import UserProfileScreen from '../screens/UserProfileScreen';
@@ -46,10 +52,6 @@ import SpecialistsScreen from '../screens/SpecialistsScreen';
 
 // Définition des types pour la navigation
 export type RootStackParamList = {
-  // Onboarding
-  Onboarding1: undefined;
-  Onboarding2: undefined;
-  Onboarding3: undefined;
   // Authentification
   Welcome: undefined;
   Account: undefined;
@@ -59,6 +61,17 @@ export type RootStackParamList = {
   ForgotPassword: undefined;
   Main: undefined;
   BarberHome: undefined;
+  // Espace coiffeur
+  ProIntro: undefined;
+  ProRegister: undefined;
+  ProHome: undefined;
+  ProRequests: undefined;
+  ProAgenda: undefined;
+  ProProfile: undefined;
+  ProActivity: undefined;
+  ProInfo: undefined;
+  ProSalon: undefined;
+  ProHistory: { kind: 'history' | 'reviews' };
   ReservationDetail: { reservation: any };
   // Principal
   Home: undefined;
@@ -133,32 +146,64 @@ const MainTabs = () => {
   );
 };
 
+// Bottom Tab Navigator — espace coiffeur
+const PRO_TAB_ICONS: Record<string, [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap]> = {
+  ProHome: ['home', 'home-outline'],
+  ProRequests: ['mail-unread', 'mail-unread-outline'],
+  ProAgenda: ['calendar', 'calendar-outline'],
+  ProProfile: ['person', 'person-outline'],
+};
+
+const ProTabs = () => (
+  <Tab.Navigator
+    screenOptions={({ route }) => ({
+      headerShown: false,
+      tabBarActiveTintColor: ui.ink,
+      tabBarInactiveTintColor: '#A3A3AD',
+      tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+      tabBarStyle: { backgroundColor: '#fff', borderTopColor: ui.border },
+      tabBarIcon: ({ focused, color, size }) => {
+        const [active, inactive] = PRO_TAB_ICONS[route.name] ?? ['ellipse', 'ellipse-outline'];
+        return <Ionicons name={focused ? active : inactive} size={size} color={focused ? ui.primary : color} />;
+      },
+    })}
+  >
+    <Tab.Screen name="ProHome" component={ProHomeScreen} options={{ title: 'Accueil' }} />
+    <Tab.Screen name="ProRequests" component={ProRequestsScreen} options={{ title: 'Demandes' }} />
+    <Tab.Screen name="ProAgenda" component={ProAgendaScreen} options={{ title: 'Agenda' }} />
+    <Tab.Screen name="ProProfile" component={ProProfileScreen} options={{ title: 'Profil' }} />
+  </Tab.Navigator>
+);
+
+const proHeader = (title: string) => ({
+  ...headerOptions,
+  headerShown: true,
+  title,
+  animation: 'slide_from_right' as const,
+});
+
 export const AppNavigator = () => {
   return (
     <NavigationContainer>
       <Stack.Navigator 
         initialRouteName="Welcome"
         screenOptions={{
+          ...headerOptions,
           headerShown: false,
           animation: 'fade',
         }}
       >
         <Stack.Screen name="Welcome" component={WelcomeScreen} />
         <Stack.Screen name="Map" component={MapScreen} options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen 
-          name="Onboarding1" 
-          component={Onboarding1} 
-          options={{ animation: 'fade' }}
-        />
-        <Stack.Screen 
-          name="Onboarding2" 
-          component={Onboarding2} 
-          options={{ animation: 'fade' }}
-        />
-        <Stack.Screen 
-          name="Onboarding3" 
-          component={Onboarding3} 
-          options={{ animation: 'fade' }}
+        <Stack.Screen name="ProIntro" component={ProIntroScreen} options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="ProRegister" component={ProRegisterScreen} options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="ProActivity" component={ProActivityScreen} options={proHeader('Mon activité')} />
+        <Stack.Screen name="ProInfo" component={ProInfoScreen} options={proHeader('Informations personnelles')} />
+        <Stack.Screen name="ProSalon" component={BarberSalonTab} options={proHeader('')} />
+        <Stack.Screen
+          name="ProHistory"
+          component={ProHistoryScreen}
+          options={({ route }) => proHeader(route.params?.kind === 'reviews' ? 'Mes avis' : 'Historique')}
         />
         <Stack.Screen
           name="Main"
@@ -231,17 +276,6 @@ export const AppNavigator = () => {
           component={SalonDetailScreen} 
           options={({ navigation }) => ({
             title: 'Détails du salon',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 8,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })} 
         />
         
@@ -252,17 +286,6 @@ export const AppNavigator = () => {
           options={({ navigation }) => ({
             title: 'Favoris',
             animation: 'slide_from_right',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 8,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })}
         />
         <Stack.Screen 
@@ -271,17 +294,6 @@ export const AppNavigator = () => {
           options={({ navigation }) => ({
             title: 'Historique',
             animation: 'slide_from_right',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 8,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })}
         />
         <Stack.Screen 
@@ -290,17 +302,6 @@ export const AppNavigator = () => {
           options={({ navigation }) => ({
             title: 'Statistiques',
             animation: 'slide_from_right',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 8,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })}
         />
         <Stack.Screen 
@@ -309,17 +310,6 @@ export const AppNavigator = () => {
           options={({ navigation }) => ({
             title: 'Réservations',
             animation: 'slide_from_right',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 8,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })}
         />
         <Stack.Screen 
@@ -328,17 +318,6 @@ export const AppNavigator = () => {
           options={({ navigation }) => ({
             title: 'Paiements',
             animation: 'slide_from_right',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 8,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })}
         />
         <Stack.Screen 
@@ -347,17 +326,6 @@ export const AppNavigator = () => {
           options={({ navigation }) => ({
             title: 'Paramètres',
             animation: 'slide_from_right',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 8,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })}
         />
         <Stack.Screen 
@@ -366,17 +334,6 @@ export const AppNavigator = () => {
           options={({ navigation }) => ({
             title: 'Profil',
             animation: 'slide_from_right',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 8,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })}
         />
         <Stack.Screen 
@@ -385,17 +342,6 @@ export const AppNavigator = () => {
           options={({ navigation }) => ({
             title: 'Notifications',
             animation: 'slide_from_right',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 8,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })}
         />
         <Stack.Screen 
@@ -404,23 +350,12 @@ export const AppNavigator = () => {
           options={({ navigation }) => ({
             title: 'Détails de la notification',
             animation: 'slide_from_right',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 8,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })}
         />
         
         <Stack.Screen 
           name="BarberHome" 
-          component={BarberHomePage}
+          component={ProTabs}
           options={{
             headerShown: false,
             animation: 'fade'
@@ -440,17 +375,6 @@ export const AppNavigator = () => {
           options={({ navigation }) => ({
             title: 'Tous les salons',
             animation: 'slide_from_right',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 10,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })}
         />
         
@@ -486,17 +410,6 @@ export const AppNavigator = () => {
           options={({ navigation }) => ({
             title: 'Offres Spéciales',
             animation: 'slide_from_right',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 8,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })}
         />
         <Stack.Screen 
@@ -505,17 +418,6 @@ export const AppNavigator = () => {
           options={({ navigation }) => ({
             title: 'Coiffures Tendances',
             animation: 'slide_from_right',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 8,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })}
         />
         <Stack.Screen 
@@ -524,17 +426,6 @@ export const AppNavigator = () => {
           options={({ navigation }) => ({
             title: 'Spécialistes',
             animation: 'slide_from_right',
-            headerLeft: () => (
-              <TouchableOpacity 
-                onPress={() => navigation.goBack()}
-                style={{
-                  marginLeft: 10,
-                  padding: 8,
-                }}
-              >
-                <Ionicons name="arrow-back" size={24} color="#000" />
-              </TouchableOpacity>
-            ),
           })}
         />
       </Stack.Navigator>

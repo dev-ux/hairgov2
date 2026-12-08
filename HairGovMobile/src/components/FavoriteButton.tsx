@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { TouchableOpacity, Animated, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { ui } from '../theme/ui';
 import { favoriteService, salonFavoriteService, hairstyleFavoriteService } from '../services/favoriteService';
 
 interface FavoriteButtonProps {
@@ -9,6 +10,8 @@ interface FavoriteButtonProps {
   size?: number;
   style?: any;
   onToggle?: (isFavorited: boolean) => void;
+  /** Bouton posé sur une photo : fond blanc rond */
+  onPhoto?: boolean;
 }
 
 export const FavoriteButton: React.FC<FavoriteButtonProps> = ({
@@ -17,6 +20,7 @@ export const FavoriteButton: React.FC<FavoriteButtonProps> = ({
   size = 24,
   style,
   onToggle,
+  onPhoto = false,
 }) => {
   const [isFavorited, setIsFavorited] = useState(false);
   const [loading, setLoading]         = useState(false);
@@ -71,15 +75,15 @@ export const FavoriteButton: React.FC<FavoriteButtonProps> = ({
           // Rollback uniquement pour les vraies erreurs
           setIsFavorited(!willFavorite);
           if (code === 'NO_TOKEN' || code === 'INVALID_TOKEN') {
-            Alert.alert('Connexion requise', 'Connectez-vous pour gérer vos favoris');
+            Alert.alert('Connexion requise', 'Connectez-vous pour gérer vos favoris.');
           } else {
-            Alert.alert('Erreur', result.error?.message || 'Impossible de mettre à jour les favoris');
+            Alert.alert('Erreur', result.error?.message || 'Impossible de mettre à jour vos favoris.');
           }
         }
       }
     } catch {
       setIsFavorited(!willFavorite);
-      Alert.alert('Erreur', 'Une erreur réseau est survenue');
+      Alert.alert('Erreur', 'Vérifiez votre connexion et réessayez.');
     } finally {
       setLoading(false);
     }
@@ -89,14 +93,22 @@ export const FavoriteButton: React.FC<FavoriteButtonProps> = ({
     <TouchableOpacity
       onPress={handlePress}
       disabled={loading}
-      style={[{ padding: 8, justifyContent: 'center', alignItems: 'center' }, style]}
+      hitSlop={6}
+      style={[
+        { padding: 8, justifyContent: 'center', alignItems: 'center' },
+        onPhoto && {
+          width: size + 18, height: size + 18, padding: 0,
+          borderRadius: (size + 18) / 2, backgroundColor: ui.white,
+        },
+        style,
+      ]}
       activeOpacity={0.7}
     >
       <Animated.View style={{ transform: [{ scale }] }}>
         <Ionicons
           name={isFavorited ? 'heart' : 'heart-outline'}
           size={size}
-          color={isFavorited ? '#FF4757' : '#bbb'}
+          color={isFavorited ? ui.secondary : onPhoto ? ui.ink : ui.muted}
         />
       </Animated.View>
     </TouchableOpacity>

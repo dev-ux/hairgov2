@@ -1,8 +1,9 @@
-import React from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
+import { ui, radius, type } from '../theme/ui';
+import { Screen, ScreenHeader, Button, Card, Badge } from '../components/kit';
 
 type RootStackParamList = {
   Notifications: undefined;
@@ -29,6 +30,7 @@ const NotificationDetailScreen = () => {
   // Formater la date pour un affichage plus lisible
   const formatDate = (dateString?: string) => {
     if (!dateString) return 'Date inconnue';
+    if (isNaN(new Date(dateString).getTime())) return dateString;
     const date = new Date(dateString);
     return date.toLocaleDateString('fr-FR', {
       weekday: 'long',
@@ -41,193 +43,81 @@ const NotificationDetailScreen = () => {
   };
 
   // Déterminer l'icône en fonction du type de notification
-  const getNotificationIcon = () => {
+  const getNotificationIcon = (): keyof typeof Ionicons.glyphMap => {
     switch (notification.type) {
       case 'promotion':
-        return 'pricetag';
+        return 'pricetag-outline';
       case 'appointment':
-        return 'calendar';
+        return 'calendar-outline';
       case 'system':
-        return 'information-circle';
+        return 'information-circle-outline';
       default:
-        return 'notifications';
+        return 'notifications-outline';
     }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity 
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Ionicons name="arrow-back" size={24} color="#000" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Détails de la notification</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <Screen>
+      <ScreenHeader title="Notification" onBack={() => navigation.goBack()} />
 
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.notificationHeader}>
-          <View style={[styles.iconContainer, notification.read ? styles.readIcon : styles.unreadIcon]}>
-            <Ionicons 
-              name={getNotificationIcon()} 
-              size={32} 
-              color="#fff" 
-            />
+          <View style={styles.iconContainer}>
+            <Ionicons name={getNotificationIcon()} size={32} color={ui.primary} />
           </View>
           <Text style={styles.notificationTitle}>{notification.title}</Text>
           <Text style={styles.notificationTime}>{formatDate(notification.date || notification.time)}</Text>
+          {!notification.read && <Badge label="Nouvelle" tone="primary" />}
         </View>
 
-        <View style={styles.notificationBody}>
-          <Text style={styles.message}>{notification.message}</Text>
-          
+        <Card>
+          <Text style={type.body}>{notification.message}</Text>
+
           {notification.content && (
             <View style={styles.contentContainer}>
               <Text style={styles.contentText}>{notification.content}</Text>
             </View>
           )}
+        </Card>
 
-          {notification.type === 'promotion' && (
-            <TouchableOpacity style={styles.promotionButton}>
-              <Text style={styles.promotionButtonText}>Voir l'offre</Text>
-            </TouchableOpacity>
-          )}
+        {notification.type === 'promotion' && (
+          <Button label="Voir l’offre" style={styles.action} />
+        )}
 
-          {notification.type === 'appointment' && (
-            <View style={styles.appointmentActions}>
-              <TouchableOpacity style={[styles.actionButton, styles.confirmButton]}>
-                <Text style={styles.actionButtonText}>Confirmer</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.actionButton, styles.cancelButton]}>
-                <Text style={[styles.actionButtonText, { color: '#FF6B6B' }]}>Annuler</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      </View>
-    </SafeAreaView>
+        {notification.type === 'appointment' && (
+          <View style={styles.appointmentActions}>
+            <Button label="Confirmer" />
+            <Button label="Annuler" variant="danger" />
+          </View>
+        )}
+      </ScrollView>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  backButton: {
-    padding: 5,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    flex: 1,
-    textAlign: 'center',
-    marginLeft: -24,
-  },
-  content: {
-    flex: 1,
-    padding: 20,
-  },
-  notificationHeader: {
-    alignItems: 'center',
-    marginBottom: 30,
-  },
+  content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40 },
+  notificationHeader: { alignItems: 'center', marginBottom: 24, gap: 8 },
   iconContainer: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: ui.primarySoft,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 15,
-  },
-  unreadIcon: {
-    backgroundColor: '#6C63FF',
-  },
-  readIcon: {
-    backgroundColor: '#a5a2c4',
-  },
-  notificationTitle: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#333',
-    textAlign: 'center',
     marginBottom: 8,
   },
-  notificationTime: {
-    fontSize: 14,
-    color: '#666',
-  },
-  notificationBody: {
-    backgroundColor: '#f9f9f9',
-    borderRadius: 12,
-    padding: 20,
-  },
-  message: {
-    fontSize: 16,
-    color: '#333',
-    lineHeight: 24,
-    marginBottom: 20,
-  },
+  notificationTitle: { ...type.title, textAlign: 'center' },
+  notificationTime: { ...type.secondary, textAlign: 'center' },
   contentContainer: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    padding: 15,
-    marginBottom: 20,
-    borderLeftWidth: 3,
-    borderLeftColor: '#6C63FF',
+    backgroundColor: ui.surface,
+    borderRadius: radius.md,
+    padding: 16,
+    marginTop: 16,
   },
-  contentText: {
-    fontSize: 14,
-    color: '#555',
-    lineHeight: 22,
-  },
-  promotionButton: {
-    backgroundColor: '#6C63FF',
-    padding: 15,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  promotionButtonText: {
-    color: '#fff',
-    fontWeight: 'bold',
-    fontSize: 16,
-  },
-  appointmentActions: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 20,
-  },
-  actionButton: {
-    flex: 1,
-    padding: 15,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginHorizontal: 5,
-  },
-  confirmButton: {
-    backgroundColor: '#6C63FF',
-  },
-  cancelButton: {
-    backgroundColor: '#f5f5f5',
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
-  actionButtonText: {
-    color: '#fff',
-    fontWeight: '600',
-  },
+  contentText: { ...type.secondary, color: ui.ink, lineHeight: 22 },
+  action: { marginTop: 24 },
+  appointmentActions: { marginTop: 24, gap: 12 },
 });
 
 export default NotificationDetailScreen;

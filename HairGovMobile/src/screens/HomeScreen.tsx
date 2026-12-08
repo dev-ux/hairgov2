@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   FlatList,
   Dimensions,
-  ActivityIndicator,
   StatusBar,
   Modal,
   KeyboardAvoidingView,
@@ -18,20 +17,20 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { AppImage } from '../components/AppImage';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { LinearGradient } from 'expo-linear-gradient';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { API_URL } from '../config/constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../contexts/ThemeContext';
 import * as Location from 'expo-location';
+import { ui, radius, type } from '../theme/ui';
+import {
+  Screen, Button, TextField, Card, SectionTitle, EmptyState, Loading, ErrorBox, Badge,
+} from '../components/kit';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const { width } = Dimensions.get('window');
+const PROMO_W = width - 40;
 
 const formatImageUrl = (url: string) => {
   try {
@@ -59,6 +58,8 @@ const getGreeting = () => {
 
 const getInitials = (name: string) =>
   name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+
+const formatPrice = (price: number) => (price > 0 ? `${price} FCFA` : 'Prix sur demande');
 
 export interface Hairstyle {
   id: string;
@@ -105,21 +106,25 @@ interface Hairdresser {
 }
 
 const QUICK_SERVICES = [
-  { label: 'Salons', icon: 'storefront', colors: ['#6C63FF', '#8B84FF'] as [string, string], route: 'AllSalons' },
-  { label: 'Coiffeurs', icon: 'cut', colors: ['#FF6B6B', '#FF8E53'] as [string, string], route: 'Barber' },
-  { label: 'Galerie', icon: 'images', colors: ['#4CAF50', '#66BB6A'] as [string, string], route: 'HairstylesGallery' },
-  { label: 'Tendances', icon: 'flame', colors: ['#FF9800', '#FFB74D'] as [string, string], route: 'TrendingHairstyles' },
-];
+  { label: 'Salons', icon: 'storefront-outline', route: 'AllSalons' },
+  { label: 'Coiffeurs', icon: 'cut-outline', route: 'Barber' },
+  { label: 'Galerie', icon: 'images-outline', route: 'HairstylesGallery' },
+  { label: 'Tendances', icon: 'flame-outline', route: 'TrendingHairstyles' },
+] as const;
+
+const DIFFICULTY: Record<string, { label: string; tone: 'success' | 'warning' | 'danger' }> = {
+  facile: { label: 'Facile', tone: 'success' },
+  moyen: { label: 'Moyen', tone: 'warning' },
+  difficile: { label: 'Difficile', tone: 'danger' },
+};
 
 export default function HomeScreen() {
   type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'Home'>;
   const navigation = useNavigation<NavigationProp>();
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [salons, setSalons] = useState<Salon[] | null>(null);
-  const [nearbySalons, setNearbySalons] = useState<Salon[] | null>(null);
+  const [, setNearbySalons] = useState<Salon[] | null>(null);
   const [hairstyles, setHairstyles] = useState<Hairstyle[] | null>(null);
   const [trends, setTrends] = useState<Trend[]>([]);
   const [hairdressers, setHairdressers] = useState<Hairdresser[]>([]);
@@ -128,7 +133,6 @@ export default function HomeScreen() {
   const [loadingHairstyles, setLoadingHairstyles] = useState(true);
   const [loadingTrends, setLoadingTrends] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [user, setUser] = useState<UserData | null>(null);
   const [currentPromoIndex, setCurrentPromoIndex] = useState(0);
   const promoFlatListRef = useRef<FlatList>(null);
@@ -142,11 +146,13 @@ export default function HomeScreen() {
   const [formPhoto, setFormPhoto] = useState<string | null>(null);
 
   const isAdmin = user?.user_type === 'admin';
+  const firstName = (user?.full_name || '').trim().split(' ')[0];
 
+  // Offres affichées en carrousel (contenu statique, non relié à l'API)
   const promotions = [
-    { id: '1', title: 'Jour Spécial', subtitle: '30% OFF', description: 'Bénéficiez d\'une réduction sur chaque service. Valable aujourd\'hui uniquement !', color1: '#6C63FF', color2: '#8B84FF' },
-    { id: '2', title: 'Service Premium', subtitle: '20% OFF', description: 'Découvrez nos services premium avec une réduction exclusive !', color1: '#FF6B6B', color2: '#FF4E4E' },
-    { id: '3', title: 'Nouveaux Clients', subtitle: '15% OFF', description: 'Offre spéciale pour nos nouveaux clients ! Profitez-en maintenant !', color1: '#4CAF50', color2: '#43A047' },
+    { id: '1', title: 'Jour spécial', subtitle: '-30 %', description: 'Bénéficiez d’une réduction sur chaque prestation. Valable aujourd’hui uniquement.' },
+    { id: '2', title: 'Service premium', subtitle: '-20 %', description: 'Découvrez nos prestations premium avec une réduction exclusive.' },
+    { id: '3', title: 'Nouveaux clients', subtitle: '-15 %', description: 'Une offre spéciale pour votre première réservation.' },
   ];
 
   useEffect(() => {
@@ -174,7 +180,6 @@ export default function HomeScreen() {
       if (status !== 'granted') return;
       const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const { latitude, longitude } = loc.coords;
-      setUserLocation({ latitude, longitude });
       const src = currentSalons ?? salons ?? [];
       if (src.length > 0) {
         const withDist = src.map((s) => {
@@ -190,7 +195,7 @@ export default function HomeScreen() {
   const pickHairstylePhoto = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission refusée', 'Accès à la galerie requis.');
+      Alert.alert('Autorisation refusée', 'Autorisez l’accès à vos photos pour ajouter une image.');
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -240,10 +245,10 @@ export default function HomeScreen() {
         setShowAddModal(false);
         resetForm();
       } else {
-        Alert.alert('Erreur', data.message || 'Impossible d\'ajouter la coiffure.');
+        Alert.alert('Erreur', data.message || 'Impossible d’ajouter la coiffure.');
       }
     } catch {
-      Alert.alert('Erreur', 'Connexion impossible.');
+      Alert.alert('Erreur', 'Connexion impossible. Réessayez plus tard.');
     } finally {
       setSubmitting(false);
     }
@@ -251,8 +256,8 @@ export default function HomeScreen() {
 
   const handleDeleteHairstyle = (item: Hairstyle) => {
     Alert.alert(
-      'Supprimer',
-      `Supprimer "${item.name}" ?`,
+      'Supprimer la coiffure',
+      `Voulez-vous supprimer « ${item.name} » ?`,
       [
         { text: 'Annuler', style: 'cancel' },
         {
@@ -271,7 +276,7 @@ export default function HomeScreen() {
                 Alert.alert('Erreur', 'Impossible de supprimer la coiffure.');
               }
             } catch {
-              Alert.alert('Erreur', 'Connexion impossible.');
+              Alert.alert('Erreur', 'Connexion impossible. Réessayez plus tard.');
             }
           },
         },
@@ -288,10 +293,10 @@ export default function HomeScreen() {
           setSalons(data.data);
           setTimeout(() => getUserLocation(data.data), 800);
         } else {
-          setError(data?.message || 'Erreur chargement salons');
+          setError(data?.message || 'Impossible de charger les salons.');
         }
       } catch {
-        setError('Impossible de se connecter au serveur');
+        setError('Impossible de se connecter au serveur.');
       } finally {
         setLoading(false);
       }
@@ -350,110 +355,74 @@ export default function HomeScreen() {
     loadUser();
   }, []);
 
-  const mapSalons = (nearbySalons ?? salons ?? []).filter((s) => {
-    const lat = parseFloat(s.latitude as string);
-    const lon = parseFloat(s.longitude as string);
-    return !isNaN(lat) && !isNaN(lon);
-  });
-
-  const ABIDJAN = { latitude: 5.3600, longitude: -4.0083 };
-
-  const mapRegion = userLocation
-    ? { ...userLocation, latitudeDelta: 0.04, longitudeDelta: 0.04 }
-    : { ...ABIDJAN, latitudeDelta: 0.06, longitudeDelta: 0.06 };
-
   const displaySalons = salons ?? [];
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#6C63FF' }}>
-      <StatusBar barStyle="light-content" />
+    <Screen>
+      <StatusBar barStyle="dark-content" />
 
-      <ScrollView
-        style={{ flex: 1, backgroundColor: colors.background }}
-        showsVerticalScrollIndicator={false}
-        scrollEventThrottle={16}
-      >
-        {/* ══════════════════════════════ HERO ══════════════════════════════ */}
-        <LinearGradient
-          colors={['#6C63FF', '#8B84FF', '#B0AAFF']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.hero, { paddingTop: insets.top + 16 }]}
-        >
-          {/* Decorative circles */}
-          <View style={styles.heroBg1} />
-          <View style={styles.heroBg2} />
-          <View style={styles.heroBg3} />
-
-          {/* Top row */}
-          <View style={styles.heroTopRow}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
+        {/* En-tête */}
+        <View style={styles.header}>
+          <View style={styles.headerTop}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.heroGreeting}>{getGreeting()} 👋</Text>
-              <Text style={styles.heroName} numberOfLines={1}>
-                {user?.full_name || 'Bienvenue'}
+              <Text style={type.display} numberOfLines={1}>
+                {getGreeting()}{firstName ? ` ${firstName}` : ''}
+              </Text>
+              <Text style={styles.subtitle}>
+                {isAdmin ? 'Gérez le catalogue des coiffures' : 'Trouvez le salon idéal près de chez vous'}
               </Text>
             </View>
-            <View style={styles.heroActions}>
-              <TouchableOpacity
-                style={styles.heroActionBtn}
-                onPress={() => navigation.navigate('Notifications')}
-              >
-                <Ionicons name="notifications-outline" size={20} color="white" />
-                <View style={styles.heroDot} />
+            <View style={styles.headerActions}>
+              <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Notifications')} hitSlop={6}>
+                <Ionicons name="notifications-outline" size={22} color={ui.ink} />
               </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.heroAvatarBtn}
-                onPress={() => navigation.navigate('Profile')}
-              >
-                <Text style={styles.heroAvatarText}>
-                  {getInitials(user?.full_name || 'HG')}
-                </Text>
+              <TouchableOpacity style={styles.avatarBtn} onPress={() => navigation.navigate('Profile')} hitSlop={6}>
+                <Text style={styles.avatarText}>{getInitials(user?.full_name || 'Scizz')}</Text>
               </TouchableOpacity>
             </View>
           </View>
+          {isAdmin && <View style={{ marginTop: 12 }}><Badge label="Administrateur" icon="shield-checkmark-outline" /></View>}
 
-          {/* Tagline */}
-          <Text style={styles.heroTagline}>Trouvez le salon parfait{'\n'}près de chez vous ✨</Text>
-
-          {/* Search — sits inside hero */}
-          <View style={[styles.searchBar, { backgroundColor: colors.card }]}>
-            <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
+          <View style={styles.search}>
+            <Ionicons name="search" size={20} color={ui.ink} />
             <TextInput
-              style={[styles.searchInput, { color: colors.text }]}
-              placeholder="Salon, coiffeur, service..."
-              placeholderTextColor={colors.textSecondary}
+              style={styles.searchInput}
+              placeholder="Rechercher un salon, un coiffeur…"
+              placeholderTextColor={ui.placeholder}
               value={searchQuery}
               onChangeText={setSearchQuery}
             />
-            <TouchableOpacity>
-              <LinearGradient colors={['#6C63FF', '#8B84FF']} style={styles.filterBtnGrad}>
-                <Ionicons name="options-outline" size={16} color="white" />
-              </LinearGradient>
-            </TouchableOpacity>
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={10}>
+                <Ionicons name="close-circle" size={20} color={ui.muted} />
+              </TouchableOpacity>
+            )}
           </View>
-        </LinearGradient>
+        </View>
 
-        {/* ═══════════════════════ QUICK SERVICES ═══════════════════════ */}
-        <View style={[styles.quickServices, { backgroundColor: colors.background }]}>
+        {/* Accès rapides */}
+        <View style={styles.quickServices}>
           {QUICK_SERVICES.map((s) => (
             <TouchableOpacity
               key={s.label}
               style={styles.quickTile}
+              activeOpacity={0.8}
               onPress={() => {
                 try { navigation.navigate(s.route as never); }
                 catch { navigation.getParent()?.navigate(s.route); }
               }}
             >
-              <LinearGradient colors={s.colors} style={styles.quickTileIcon}>
-                <Ionicons name={s.icon as any} size={22} color="white" />
-              </LinearGradient>
-              <Text style={[styles.quickTileLabel, { color: colors.text }]}>{s.label}</Text>
+              <View style={styles.quickTileIcon}>
+                <Ionicons name={s.icon} size={24} color={ui.primary} />
+              </View>
+              <Text style={styles.quickTileLabel}>{s.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
 
-        {/* ═══════════════════════ PROMO CAROUSEL ═══════════════════════ */}
-        <View style={styles.promoSection}>
+        {/* Offres */}
+        <View style={{ marginTop: 22 }}>
           <FlatList
             ref={promoFlatListRef}
             data={promotions}
@@ -461,1043 +430,428 @@ export default function HomeScreen() {
             pagingEnabled
             showsHorizontalScrollIndicator={false}
             keyExtractor={(p) => p.id}
-            snapToInterval={width - 40}
+            snapToInterval={PROMO_W}
             decelerationRate="fast"
-            getItemLayout={(_, index) => ({ length: width - 40, offset: (width - 40) * index, index })}
+            getItemLayout={(_, index) => ({ length: PROMO_W, offset: PROMO_W * index, index })}
             contentContainerStyle={{ paddingHorizontal: 20 }}
             onMomentumScrollEnd={(e) =>
-              setCurrentPromoIndex(Math.round(e.nativeEvent.contentOffset.x / (width - 40)))
+              setCurrentPromoIndex(Math.round(e.nativeEvent.contentOffset.x / PROMO_W))
             }
             renderItem={({ item }) => (
-              <LinearGradient
-                colors={[item.color1, item.color2]}
-                style={styles.promoCard}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-              >
-                <View style={styles.promoDecor1} />
-                <View style={styles.promoDecor2} />
-
-                <View style={styles.promoLeft}>
-                  <View style={styles.promoBadge}>
-                    <Text style={styles.promoBadgeText}>{item.subtitle}</Text>
+              <View style={{ width: PROMO_W }}>
+                <Card style={styles.promoCard}>
+                  <View style={styles.promoTop}>
+                    <Badge label={item.subtitle} icon="pricetag-outline" />
+                    <View style={styles.promoDots}>
+                      {promotions.map((_, i) => (
+                        <View key={i} style={[styles.promoDot, i === currentPromoIndex && styles.promoDotActive]} />
+                      ))}
+                    </View>
                   </View>
-                  <Text style={styles.promoTitle}>{item.title}</Text>
-                  <Text style={styles.promoDesc} numberOfLines={2}>{item.description}</Text>
-                  <TouchableOpacity style={styles.promoBtn}>
-                    <Text style={[styles.promoBtnText, { color: item.color1 }]}>Profiter →</Text>
-                  </TouchableOpacity>
-                </View>
-
-                <View style={styles.promoDots}>
-                  {promotions.map((_, i) => (
-                    <View
-                      key={i}
-                      style={[
-                        styles.promoDot,
-                        i === currentPromoIndex ? styles.promoDotActive : styles.promoDotInactive,
-                      ]}
-                    />
-                  ))}
-                </View>
-              </LinearGradient>
+                  <Text style={[type.headline, { marginTop: 12 }]}>{item.title}</Text>
+                  <Text style={[type.secondary, { marginTop: 4 }]} numberOfLines={2}>{item.description}</Text>
+                </Card>
+              </View>
             )}
           />
         </View>
 
-        {/* ═══════════════════════ NOS SALONS ═══════════════════════ */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Nos Salons</Text>
-              <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>Les meilleurs près de vous</Text>
-            </View>
-            <TouchableOpacity
-              style={[styles.seeAllBtn, { borderColor: colors.border }]}
-              onPress={() => navigation.navigate('AllSalons')}
-            >
-              <Text style={[styles.seeAllText, { color: '#6C63FF' }]}>Voir tout</Text>
-              <Ionicons name="arrow-forward" size={12} color="#6C63FF" />
-            </TouchableOpacity>
-          </View>
+        {/* Nos salons */}
+        <View style={styles.pad}>
+          <SectionTitle title="Nos salons" action="Voir tout" onAction={() => navigation.navigate('AllSalons')} />
+        </View>
+        {loading ? (
+          <Loading />
+        ) : error ? (
+          <View style={styles.pad}><ErrorBox message={error} /></View>
+        ) : displaySalons.length === 0 ? (
+          <View style={styles.pad}><EmptyState icon="storefront-outline" title="Aucun salon disponible" /></View>
+        ) : (
+          <FlatList
+            data={displaySalons.slice(0, 6)}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(s) => s.id}
+            contentContainerStyle={styles.horizontalList}
+            renderItem={({ item }) => {
+              const imgUrl = item.photos?.[0] ? formatImageUrl(item.photos[0]) : null;
+              return (
+                <TouchableOpacity
+                  style={styles.salonCard}
+                  onPress={() => navigation.navigate('SalonDetail', { salonId: item.id })}
+                  activeOpacity={0.85}
+                >
+                  <View>
+                    <AppImage uri={imgUrl} style={styles.salonImg} />
+                    {item.average_rating > 0 && (
+                      <View style={styles.overlayPill}>
+                        <Ionicons name="star" size={12} color={ui.star} />
+                        <Text style={styles.overlayPillText}>{item.average_rating.toFixed(1)}</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
+                  <Text style={styles.cardMeta} numberOfLines={1}>
+                    {item.distance !== undefined && item.distance < Infinity
+                      ? `${item.distance < 1 ? `${Math.round(item.distance * 1000)} m` : `${item.distance.toFixed(1)} km`}  •  `
+                      : ''}
+                    {item.address}
+                  </Text>
+                  <Text style={styles.cardAccent} numberOfLines={1}>{item.hairdresser?.full_name || 'Coiffeur'}</Text>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        )}
 
-          {loading ? (
-            <ActivityIndicator size="small" color="#6C63FF" style={{ marginVertical: 20 }} />
-          ) : error ? (
-            <View style={styles.errorBox}>
-              <Ionicons name="alert-circle-outline" size={18} color="#FF6B6B" />
-              <Text style={styles.errorText}>{error}</Text>
+        {/* Coiffeurs à domicile */}
+        <View style={styles.pad}>
+          <SectionTitle title="Coiffeurs à domicile" />
+          <Card style={styles.homeCard}>
+            <View style={styles.homeIcon}>
+              <Ionicons name="home-outline" size={26} color={ui.primary} />
             </View>
-          ) : displaySalons.length === 0 ? (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Aucun salon disponible</Text>
-          ) : (
-            <FlatList
-              data={displaySalons.slice(0, 6)}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyExtractor={(s) => s.id}
-              contentContainerStyle={styles.horizontalList}
-              renderItem={({ item }) => {
-                const imgUrl = item.photos?.[0] ? formatImageUrl(item.photos[0]) : null;
-                return (
-                  <TouchableOpacity
-                    style={[styles.salonCard, { backgroundColor: colors.card }]}
-                    onPress={() => navigation.navigate('SalonDetail', { salonId: item.id })}
-                    activeOpacity={0.92}
-                  >
-                    <View style={styles.salonImgWrap}>
-                      <AppImage uri={imgUrl} style={styles.salonImg} />
-                      <LinearGradient
-                        colors={['transparent', 'rgba(0,0,0,0.4)']}
-                        style={styles.salonImgGrad}
-                      />
-                      {item.average_rating > 0 && (
-                        <View style={styles.salonRatingBadge}>
-                          <Ionicons name="star" size={10} color="#FFD700" />
-                          <Text style={styles.salonRatingText}>{item.average_rating.toFixed(1)}</Text>
-                        </View>
-                      )}
-                      {item.distance !== undefined && item.distance < Infinity && (
-                        <View style={styles.salonDistBadge}>
-                          <Ionicons name="location" size={9} color="white" />
-                          <Text style={styles.salonDistText}>
-                            {item.distance < 1
-                              ? `${Math.round(item.distance * 1000)}m`
-                              : `${item.distance.toFixed(1)}km`}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                    <View style={styles.salonInfo}>
-                      <Text style={[styles.salonName, { color: colors.text }]} numberOfLines={1}>
-                        {item.name}
-                      </Text>
-                      <View style={styles.salonAddrRow}>
-                        <Ionicons name="location-outline" size={11} color={colors.textSecondary} />
-                        <Text style={[styles.salonAddr, { color: colors.textSecondary }]} numberOfLines={1}>
-                          {item.address}
-                        </Text>
-                      </View>
-                      <View style={styles.salonHdRow}>
-                        <View style={styles.salonHdDot} />
-                        <Text style={[styles.salonHd, { color: '#6C63FF' }]} numberOfLines={1}>
-                          {item.hairdresser?.full_name || 'Coiffeur'}
-                        </Text>
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-                );
-              }}
-            />
-          )}
+            <View style={{ flex: 1 }}>
+              <Badge label="Nouveau" icon="sparkles-outline" />
+              <Text style={[type.headline, { marginTop: 8 }]}>Un coiffeur chez vous</Text>
+              <Text style={[type.secondary, { marginTop: 2 }]}>Réservez un coiffeur qui se déplace à votre domicile.</Text>
+            </View>
+          </Card>
+          <Button
+            label="Voir les coiffeurs"
+            variant="dark"
+            icon="arrow-forward"
+            small
+            style={{ marginTop: 12 }}
+            onPress={() => navigation.navigate('Barber' as never)}
+          />
         </View>
 
-        {/* ══════════════════ COIFFEURS À DOMICILE ══════════════════ */}
-        <View style={styles.section}>
-          <LinearGradient
-            colors={['#6C63FF', '#9B94FF']}
-            style={styles.homeBanner}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-          >
-            <View style={styles.homeBannerDecor1} />
-            <View style={styles.homeBannerDecor2} />
-            <View style={styles.homeBannerLeft}>
-              <View style={styles.homeBannerTag}>
-                <Ionicons name="star" size={10} color="#FFD700" />
-                <Text style={styles.homeBannerTagText}>NOUVEAU</Text>
-              </View>
-              <Text style={styles.homeBannerTitle}>Coiffeur à domicile</Text>
-              <Text style={styles.homeBannerDesc}>Réservez un coiffeur qui se déplace chez vous</Text>
-              <TouchableOpacity
-                style={styles.homeBannerBtn}
-                onPress={() => navigation.navigate('Barber' as never)}
+        {loadingHairdressers ? (
+          <Loading />
+        ) : hairdressers.length === 0 ? (
+          <View style={[styles.pad, { marginTop: 14 }]}><EmptyState icon="cut-outline" title="Aucun coiffeur disponible" /></View>
+        ) : (
+          <FlatList
+            data={hairdressers}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(h) => h.id}
+            contentContainerStyle={[styles.horizontalList, { paddingTop: 14 }]}
+            renderItem={({ item }) => (
+              <Card
+                style={styles.barberCard}
+                onPress={() => navigation.navigate('BarberDetail', { barberId: item.id })}
               >
-                <Text style={styles.homeBannerBtnText}>Voir les coiffeurs</Text>
-                <Ionicons name="arrow-forward" size={13} color="#6C63FF" />
-              </TouchableOpacity>
-            </View>
-            <View style={styles.homeBannerRight}>
-              <LinearGradient
-                colors={['rgba(255,255,255,0.22)', 'rgba(255,255,255,0.08)']}
-                style={styles.homeBannerIconCircle}
-              >
-                <Ionicons name="home" size={42} color="rgba(255,255,255,0.9)" />
-              </LinearGradient>
-            </View>
-          </LinearGradient>
-
-          {loadingHairdressers ? (
-            <ActivityIndicator size="small" color="#6C63FF" style={{ marginTop: 16 }} />
-          ) : hairdressers.length === 0 ? (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Aucun coiffeur disponible</Text>
-          ) : (
-            <FlatList
-              data={hairdressers}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyExtractor={(h) => h.id}
-              contentContainerStyle={[styles.horizontalList, { marginTop: 14 }]}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={[styles.barberCard, { backgroundColor: colors.card }]}
-                  onPress={() => navigation.navigate('BarberDetail', { barberId: item.id })}
-                  activeOpacity={0.92}
-                >
+                <View>
                   <AppImage uri={item.profile_photo} style={styles.barberAvatar} />
                   <View style={styles.barberAvailDot} />
-                  <Text style={[styles.barberName, { color: colors.text }]} numberOfLines={1}>
-                    {item.full_name}
+                </View>
+                <Text style={styles.barberName} numberOfLines={1}>{item.full_name}</Text>
+                <View style={styles.barberRatingRow}>
+                  <Ionicons name="star" size={12} color={ui.star} />
+                  <Text style={styles.barberRating}>
+                    {item.average_rating.toFixed(1)}  ·  {item.total_jobs} prestation{item.total_jobs > 1 ? 's' : ''}
                   </Text>
-                  <View style={styles.barberRatingRow}>
-                    <Ionicons name="star" size={10} color="#FF9800" />
-                    <Text style={[styles.barberRating, { color: colors.textSecondary }]}>
-                      {item.average_rating.toFixed(1)}
-                    </Text>
-                    <Text style={[styles.barberJobs, { color: colors.textSecondary }]}>
-                      · {item.total_jobs}
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    style={styles.barberBookBtn}
-                    onPress={() =>
-                      navigation.navigate('HairdresserBooking', {
-                        hairdresserId: item.id,
-                        hairdresserName: item.full_name,
-                        serviceType: 'home',
-                      })
-                    }
-                  >
-                    <LinearGradient colors={['#6C63FF', '#8B84FF']} style={styles.barberBookGrad}>
-                      <Ionicons name="home-outline" size={12} color="white" />
-                      <Text style={styles.barberBookText}>À domicile</Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
-                </TouchableOpacity>
-              )}
-            />
-          )}
+                </View>
+                <Button
+                  label="À domicile"
+                  variant="soft"
+                  small
+                  style={styles.barberBookBtn}
+                  onPress={() =>
+                    navigation.navigate('HairdresserBooking', {
+                      hairdresserId: item.id,
+                      hairdresserName: item.full_name,
+                      serviceType: 'home',
+                    })
+                  }
+                />
+              </Card>
+            )}
+          />
+        )}
+
+        {/* Tendances */}
+        <View style={styles.pad}>
+          <SectionTitle
+            title="Tendances"
+            action="Voir tout"
+            onAction={() => {
+              try { navigation.getParent()?.navigate('TrendingHairstyles'); }
+              catch { navigation.navigate('TrendingHairstyles' as never); }
+            }}
+          />
         </View>
-
-        {/* ══════════════════════ CARTE DES SALONS ══════════════════════ */}
-        {/* <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Carte des salons</Text>
-              <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>
-                {mapSalons.length} salon{mapSalons.length > 1 ? 's' : ''} trouvé{mapSalons.length > 1 ? 's' : ''}
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[styles.seeAllBtn, { borderColor: colors.border }]}
-              onPress={() => navigation.navigate('Map' as never)}
-            >
-              <Text style={[styles.seeAllText, { color: '#6C63FF' }]}>Carte</Text>
-              <Ionicons name="arrow-forward" size={12} color="#6C63FF" />
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity
-            style={styles.miniMapCard}
-            onPress={() => navigation.navigate('Map' as never)}
-            activeOpacity={0.95}
-          >
-            <MapView
-              style={styles.miniMap}
-              provider={PROVIDER_DEFAULT}
-              region={mapRegion}
-              scrollEnabled={false}
-              zoomEnabled={false}
-              rotateEnabled={false}
-              pitchEnabled={false}
-              showsUserLocation
-              pointerEvents="none"
-            >
-              {mapSalons.slice(0, 8).map((s) => (
-                <Marker
-                  key={s.id}
-                  coordinate={{
-                    latitude: parseFloat(s.latitude as string),
-                    longitude: parseFloat(s.longitude as string),
-                  }}
-                >
-                  <View style={styles.miniMarker}>
-                    <Ionicons name="cut" size={10} color="white" />
+        {loadingTrends && loadingHairstyles ? (
+          <Loading />
+        ) : trends.length > 0 ? (
+          <FlatList
+            data={trends}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(t) => t.id}
+            contentContainerStyle={styles.horizontalList}
+            renderItem={({ item }) => {
+              const diff = DIFFICULTY[item.difficulty];
+              return (
+                <View style={styles.trendCard}>
+                  <AppImage uri={item.image} style={styles.trendImg} />
+                  <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
+                  <View style={styles.metaRow}>
+                    <Badge label={diff?.label ?? item.difficulty} tone={diff?.tone ?? 'neutral'} />
+                    <View style={styles.metaItem}>
+                      <Ionicons name="flame-outline" size={14} color={ui.primary} />
+                      <Text style={styles.cardMeta}>{item.trending_score}</Text>
+                    </View>
                   </View>
-                </Marker>
-              ))}
-            </MapView>
-            <LinearGradient
-              colors={['transparent', 'rgba(108,99,255,0.22)']}
-              style={styles.miniMapGrad}
-              pointerEvents="none"
-            >
-              <View style={styles.miniMapCTA}>
-                <Ionicons name="map" size={14} color="white" />
-                <Text style={styles.miniMapCTAText}>Explorer la carte</Text>
-                <Ionicons name="arrow-forward" size={14} color="white" />
-              </View>
-            </LinearGradient>
-          </TouchableOpacity>
-        </View> */}
-
-        {/* ═══════════════════════ TENDANCES ═══════════════════════ */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Tendances</Text>
-              <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>Les styles du moment</Text>
-            </View>
-            <TouchableOpacity
-              style={styles.hotBadge}
-              onPress={() => {
-                try { navigation.getParent()?.navigate('TrendingHairstyles'); }
-                catch { navigation.navigate('TrendingHairstyles' as never); }
-              }}
-            >
-              <Ionicons name="flame" size={12} color="#FF6B6B" />
-              <Text style={styles.hotBadgeText}>HOT</Text>
-            </TouchableOpacity>
-          </View>
-
-          {loadingTrends && loadingHairstyles ? (
-            <ActivityIndicator size="small" color="#6C63FF" style={{ marginVertical: 16 }} />
-          ) : trends.length > 0 ? (
-            <FlatList
-              data={trends}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyExtractor={(t) => t.id}
-              contentContainerStyle={styles.horizontalList}
-              renderItem={({ item }) => (
-                <TouchableOpacity style={styles.trendCard} activeOpacity={0.92}>
-                  <AppImage uri={item.image} style={StyleSheet.absoluteFill} />
-                  <LinearGradient
-                    colors={['transparent', 'rgba(0,0,0,0.82)']}
-                    style={styles.trendGrad}
-                  >
-                    <Text style={styles.trendName} numberOfLines={1}>{item.name}</Text>
-                    <View style={styles.trendMeta}>
-                      <View
-                        style={[
-                          styles.trendDiffBadge,
-                          {
-                            backgroundColor:
-                              item.difficulty === 'facile' ? '#4CAF50'
-                              : item.difficulty === 'moyen' ? '#FF9800'
-                              : '#F44336',
-                          },
-                        ]}
-                      >
-                        <Text style={styles.trendDiffText}>{item.difficulty}</Text>
-                      </View>
-                      <View style={styles.trendScoreRow}>
-                        <Ionicons name="flame" size={11} color="#FF6B6B" />
-                        <Text style={styles.trendScore}>{item.trending_score}</Text>
-                      </View>
-                    </View>
-                  </LinearGradient>
-                </TouchableOpacity>
-              )}
-            />
-          ) : hairstyles && hairstyles.length > 0 ? (
-            <FlatList
-              data={hairstyles.slice(0, 8)}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyExtractor={(h) => h.id.toString()}
-              contentContainerStyle={styles.horizontalList}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={styles.trendCard}
-                  activeOpacity={0.92}
-                  onPress={() => navigation.navigate('HairstyleDetail', { hairstyleId: item.id })}
-                >
-                  <AppImage uri={formatImageUrl(item.photo)} style={StyleSheet.absoluteFill} />
-                  <LinearGradient
-                    colors={['transparent', 'rgba(0,0,0,0.82)']}
-                    style={styles.trendGrad}
-                  >
-                    <Text style={styles.trendName} numberOfLines={1}>{item.name}</Text>
-                    <View style={styles.trendMeta}>
-                      <View style={[styles.trendDiffBadge, { backgroundColor: '#6C63FF' }]}>
-                        <Text style={styles.trendDiffText}>{item.price > 0 ? `${item.price} F` : 'FCFA'}</Text>
-                      </View>
-                      <View style={styles.trendScoreRow}>
-                        <Ionicons name="time-outline" size={11} color="rgba(255,255,255,0.8)" />
-                        <Text style={styles.trendScore}>{item.estimated_duration}min</Text>
-                      </View>
-                    </View>
-                  </LinearGradient>
-                </TouchableOpacity>
-              )}
-            />
-          ) : (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Aucune tendance disponible</Text>
-          )}
-        </View>
-
-        {/* ═══════════════════════ NOS COIFFURES ═══════════════════════ */}
-        <View style={[styles.section, { paddingBottom: 36 }]}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Nos Coiffures</Text>
-              <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>Découvrez notre collection</Text>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              {isAdmin && (
-                <TouchableOpacity
-                  style={styles.addBtn}
-                  onPress={() => setShowAddModal(true)}
-                >
-                  <Ionicons name="add" size={16} color="white" />
-                </TouchableOpacity>
-              )}
+                </View>
+              );
+            }}
+          />
+        ) : hairstyles && hairstyles.length > 0 ? (
+          <FlatList
+            data={hairstyles.slice(0, 8)}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(h) => h.id.toString()}
+            contentContainerStyle={styles.horizontalList}
+            renderItem={({ item }) => (
               <TouchableOpacity
-                style={[styles.seeAllBtn, { borderColor: colors.border }]}
-                onPress={() => navigation.navigate('HairstylesGallery')}
+                style={styles.trendCard}
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate('HairstyleDetail', { hairstyleId: item.id })}
               >
-                <Text style={[styles.seeAllText, { color: '#6C63FF' }]}>Galerie</Text>
-                <Ionicons name="arrow-forward" size={12} color="#6C63FF" />
+                <AppImage uri={formatImageUrl(item.photo)} style={styles.trendImg} />
+                <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
+                <Text style={styles.cardMeta} numberOfLines={1}>
+                  {formatPrice(item.price)}  •  {item.estimated_duration} min
+                </Text>
               </TouchableOpacity>
-            </View>
-          </View>
+            )}
+          />
+        ) : (
+          <View style={styles.pad}><EmptyState icon="flame-outline" title="Aucune tendance disponible" /></View>
+        )}
 
-          {loadingHairstyles ? (
-            <ActivityIndicator size="small" color="#6C63FF" style={{ marginVertical: 20 }} />
-          ) : !hairstyles || hairstyles.length === 0 ? (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Aucune coiffure disponible</Text>
-          ) : (
-            <FlatList
-              data={hairstyles.slice(0, 6)}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyExtractor={(h) => h.id.toString()}
-              contentContainerStyle={styles.horizontalList}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={styles.hairstyleCard}
-                  onPress={() => navigation.navigate('HairstyleDetail', { hairstyleId: item.id })}
-                  activeOpacity={0.92}
-                >
-                  <AppImage uri={formatImageUrl(item.photo)} style={StyleSheet.absoluteFill} />
-                  <LinearGradient
-                    colors={['transparent', 'rgba(0,0,0,0.76)']}
-                    style={styles.hairstyleGrad}
-                  >
-                    <Text style={styles.hairstyleName} numberOfLines={1}>{item.name}</Text>
-                    <View style={styles.hairstylePriceRow}>
-                      <Text style={styles.hairstylePrice}>{item.price > 0 ? `${item.price} FCFA` : 'FCFA'}</Text>
-                      <View style={styles.hairstyleDurPill}>
-                        <Ionicons name="time-outline" size={9} color="rgba(255,255,255,0.8)" />
-                        <Text style={styles.hairstyleDur}>{item.estimated_duration}min</Text>
-                      </View>
-                    </View>
-                  </LinearGradient>
+        {/* Nos coiffures */}
+        <View style={styles.pad}>
+          <SectionTitle title="Nos coiffures" action="Galerie" onAction={() => navigation.navigate('HairstylesGallery')} />
+          {isAdmin && (
+            <Button
+              label="Ajouter une coiffure"
+              icon="add"
+              variant="soft"
+              small
+              style={{ marginBottom: 14 }}
+              onPress={() => setShowAddModal(true)}
+            />
+          )}
+        </View>
+        {loadingHairstyles ? (
+          <Loading />
+        ) : !hairstyles || hairstyles.length === 0 ? (
+          <View style={styles.pad}><EmptyState icon="cut-outline" title="Aucune coiffure disponible" /></View>
+        ) : (
+          <FlatList
+            data={hairstyles.slice(0, 6)}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(h) => h.id.toString()}
+            contentContainerStyle={styles.horizontalList}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                style={styles.hairstyleCard}
+                onPress={() => navigation.navigate('HairstyleDetail', { hairstyleId: item.id })}
+                activeOpacity={0.85}
+              >
+                <View>
+                  <AppImage uri={formatImageUrl(item.photo)} style={styles.hairstyleImg} />
                   {isAdmin && (
                     <TouchableOpacity
-                      style={styles.cardDeleteBtn}
+                      style={styles.deleteBtn}
                       onPress={() => handleDeleteHairstyle(item)}
                       hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     >
-                      <Ionicons name="close-circle" size={22} color="white" />
+                      <Ionicons name="trash-outline" size={18} color={ui.danger} />
                     </TouchableOpacity>
                   )}
-                </TouchableOpacity>
-              )}
-            />
-          )}
-        </View>
-
+                </View>
+                <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
+                <Text style={styles.cardAccent} numberOfLines={1}>{formatPrice(item.price)}</Text>
+                <View style={styles.metaItem}>
+                  <Ionicons name="time-outline" size={13} color={ui.muted} />
+                  <Text style={styles.cardMeta}>{item.estimated_duration} min</Text>
+                </View>
+              </TouchableOpacity>
+            )}
+          />
+        )}
       </ScrollView>
 
-      {/* ═══════════════════════ ADD HAIRSTYLE MODAL ═══════════════════════ */}
+      {/* Ajout d'une coiffure (administrateur) */}
       <Modal visible={showAddModal} animationType="slide" transparent onRequestClose={() => setShowAddModal(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
           <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setShowAddModal(false)} />
-          <View style={[styles.modalSheet, { backgroundColor: colors.card }]}>
+          <View style={styles.modalSheet}>
             <View style={styles.modalHandle} />
-            <Text style={[styles.modalTitle, { color: colors.text }]}>Nouvelle coiffure</Text>
+            <View style={styles.modalHeader}>
+              <Text style={type.title}>Nouvelle coiffure</Text>
+              <TouchableOpacity onPress={() => setShowAddModal(false)} hitSlop={10}>
+                <Ionicons name="close" size={26} color={ui.ink} />
+              </TouchableOpacity>
+            </View>
 
-            <TouchableOpacity style={styles.photoPickerBtn} onPress={pickHairstylePhoto}>
+            <TouchableOpacity style={styles.photoPickerBtn} onPress={pickHairstylePhoto} activeOpacity={0.8}>
               {formPhoto ? (
                 <Image source={{ uri: formPhoto }} style={styles.photoPreview} />
               ) : (
                 <View style={styles.photoPlaceholder}>
-                  <Ionicons name="camera-outline" size={28} color="#6C63FF" />
-                  <Text style={{ color: '#6C63FF', fontSize: 12, marginTop: 4 }}>Ajouter photo</Text>
+                  <Ionicons name="camera-outline" size={28} color={ui.primary} />
+                  <Text style={styles.photoPlaceholderText}>Ajouter une photo</Text>
                 </View>
               )}
             </TouchableOpacity>
 
-            <TextInput
-              style={[styles.formInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
+            <TextField
               placeholder="Nom *"
-              placeholderTextColor={colors.textSecondary}
               value={formName}
               onChangeText={setFormName}
             />
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <TextInput
-                style={[styles.formInput, { flex: 1, backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
-                placeholder="Prix (FCFA)"
-                placeholderTextColor={colors.textSecondary}
-                keyboardType="numeric"
-                value={formPrice}
-                onChangeText={setFormPrice}
-              />
-              <TextInput
-                style={[styles.formInput, { flex: 1, backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
-                placeholder="Durée (min) *"
-                placeholderTextColor={colors.textSecondary}
-                keyboardType="numeric"
-                value={formDuration}
-                onChangeText={setFormDuration}
-              />
+              <View style={{ flex: 1 }}>
+                <TextField
+                  placeholder="Prix (FCFA)"
+                  keyboardType="numeric"
+                  value={formPrice}
+                  onChangeText={setFormPrice}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <TextField
+                  placeholder="Durée (min) *"
+                  keyboardType="numeric"
+                  value={formDuration}
+                  onChangeText={setFormDuration}
+                />
+              </View>
             </View>
-            <TextInput
-              style={[styles.formInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
-              placeholder="Catégorie (ex: femme, homme)"
-              placeholderTextColor={colors.textSecondary}
+            <TextField
+              placeholder="Catégorie (ex. : femme, homme)"
               value={formCategory}
               onChangeText={setFormCategory}
             />
 
-            <TouchableOpacity
-              style={[styles.submitBtn, submitting && { opacity: 0.6 }]}
-              onPress={handleAddHairstyle}
-              disabled={submitting}
-            >
-              <LinearGradient colors={['#6C63FF', '#8B84FF']} style={styles.submitBtnGrad}>
-                {submitting
-                  ? <ActivityIndicator size="small" color="white" />
-                  : <Text style={styles.submitBtnText}>Ajouter</Text>}
-              </LinearGradient>
-            </TouchableOpacity>
+            <Button label="Ajouter" onPress={handleAddHairstyle} loading={submitting} />
           </View>
         </KeyboardAvoidingView>
       </Modal>
-
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  /* ── Hero ── */
-  hero: {
-    paddingHorizontal: 20,
-    paddingBottom: 28,
-    overflow: 'hidden',
-  },
-  heroBg1: {
-    position: 'absolute',
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    top: -90,
-    right: -60,
-  },
-  heroBg2: {
-    position: 'absolute',
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    bottom: -50,
-    left: -40,
-  },
-  heroBg3: {
-    position: 'absolute',
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    top: 100,
-    right: 50,
-  },
-  heroTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 18,
-  },
-  heroGreeting: { fontSize: 14, color: 'rgba(255,255,255,0.8)', fontWeight: '500' },
-  heroName: { fontSize: 22, color: 'white', fontWeight: '800', marginTop: 2 },
-  heroActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  heroActionBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
-  },
-  heroDot: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#FF6B6B',
-    borderWidth: 1.5,
-    borderColor: 'white',
-  },
-  heroAvatarBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.28)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  heroAvatarText: { color: 'white', fontSize: 14, fontWeight: '800' },
-  heroTagline: {
-    fontSize: 26,
-    color: 'white',
-    fontWeight: '800',
-    lineHeight: 34,
-    marginBottom: 20,
-  },
+  pad: { paddingHorizontal: 20 },
 
-  /* ── Search ── */
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    elevation: 10,
+  /* En-tête */
+  header: { paddingHorizontal: 20, paddingTop: 12 },
+  headerTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  subtitle: { ...type.secondary, fontSize: 15, marginTop: 4 },
+  headerActions: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 2 },
+  iconBtn: {
+    width: 44, height: 44, borderRadius: 22, backgroundColor: ui.surface,
+    alignItems: 'center', justifyContent: 'center',
   },
-  searchInput: { flex: 1, fontSize: 15 },
-  filterBtnGrad: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
+  avatarBtn: {
+    width: 44, height: 44, borderRadius: 22, backgroundColor: ui.primarySoft,
+    alignItems: 'center', justifyContent: 'center',
   },
+  avatarText: { color: ui.primary, fontSize: 15, fontWeight: '800' },
+  search: {
+    marginTop: 18, height: 56, borderRadius: radius.pill, backgroundColor: ui.surface,
+    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 12,
+  },
+  searchInput: { flex: 1, fontSize: 16, color: ui.ink, height: '100%' },
 
-  /* ── Quick Services ── */
-  quickServices: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 22,
-    paddingBottom: 8,
-  },
-  quickTile: { alignItems: 'center', gap: 7 },
+  /* Accès rapides */
+  quickServices: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 22 },
+  quickTile: { alignItems: 'center', gap: 8, width: (width - 40) / 4 },
   quickTileIcon: {
-    width: 58,
-    height: 58,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 4,
+    width: 60, height: 60, borderRadius: radius.lg, backgroundColor: ui.primarySoft,
+    alignItems: 'center', justifyContent: 'center',
   },
-  quickTileLabel: { fontSize: 12, fontWeight: '600' },
+  quickTileLabel: { fontSize: 13, fontWeight: '600', color: ui.ink },
 
-  /* ── Promo Carousel ── */
-  promoSection: { marginTop: 20 },
-  promoCard: {
-    width: width - 40,
-    height: 158,
-    borderRadius: 22,
-    padding: 20,
-    marginRight: 0,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  promoDecor1: {
-    position: 'absolute',
-    width: 190,
-    height: 190,
-    borderRadius: 95,
-    backgroundColor: 'rgba(255,255,255,0.09)',
-    top: -60,
-    right: -40,
-  },
-  promoDecor2: {
-    position: 'absolute',
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    bottom: -35,
-    right: 80,
-  },
-  promoLeft: { flex: 1, zIndex: 2 },
-  promoBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.28)',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginBottom: 8,
-  },
-  promoBadgeText: { color: 'white', fontSize: 12, fontWeight: '800' },
-  promoTitle: { fontSize: 22, color: 'white', fontWeight: '800', marginBottom: 4 },
-  promoDesc: { fontSize: 12, color: 'rgba(255,255,255,0.85)', lineHeight: 17, marginBottom: 12 },
-  promoBtn: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'white',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-  },
-  promoBtnText: { fontSize: 13, fontWeight: '700' },
-  promoDots: { position: 'absolute', bottom: 14, right: 16, flexDirection: 'row', gap: 5 },
-  promoDot: { height: 4, borderRadius: 2 },
-  promoDotActive: { width: 18, backgroundColor: 'white' },
-  promoDotInactive: { width: 5, backgroundColor: 'rgba(255,255,255,0.4)' },
+  /* Offres */
+  promoCard: { marginRight: 12, minHeight: 130 },
+  promoTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  promoDots: { flexDirection: 'row', gap: 5 },
+  promoDot: { height: 6, width: 6, borderRadius: 3, backgroundColor: ui.border },
+  promoDotActive: { width: 18, backgroundColor: ui.primary },
 
-  /* ── Sections ── */
-  section: { paddingHorizontal: 20, marginTop: 28 },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 14,
+  /* Listes horizontales */
+  horizontalList: { gap: 14, paddingHorizontal: 20 },
+  cardName: { fontSize: 16, fontWeight: '700', color: ui.ink, marginTop: 10 },
+  cardMeta: { fontSize: 13, color: ui.muted, marginTop: 2 },
+  cardAccent: { fontSize: 13, fontWeight: '700', color: ui.primary, marginTop: 4 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  overlayPill: {
+    position: 'absolute', top: 10, left: 10, flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: ui.white, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 4,
   },
-  sectionTitle: { fontSize: 18, fontWeight: '800' },
-  sectionSub: { fontSize: 12, marginTop: 2 },
-  seeAllBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderWidth: 1,
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-  },
-  seeAllText: { fontSize: 12, fontWeight: '600' },
-  emptyText: { textAlign: 'center', fontSize: 14, marginVertical: 16, fontStyle: 'italic' },
-  errorBox: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12 },
-  errorText: { color: '#FF6B6B', fontSize: 14, flex: 1 },
-  horizontalList: { gap: 14, paddingRight: 20 },
+  overlayPillText: { fontSize: 12, fontWeight: '700', color: ui.ink },
 
-  /* ── Salon cards ── */
-  salonCard: {
-    width: 195,
-    borderRadius: 18,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 4,
-  },
-  salonImgWrap: { height: 120, position: 'relative' },
-  salonImg: { width: '100%', height: '100%' },
-  salonImgGrad: { position: 'absolute', bottom: 0, left: 0, right: 0, height: '55%' },
-  salonRatingBadge: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  salonRatingText: { fontSize: 11, color: 'white', fontWeight: '700' },
-  salonDistBadge: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#6C63FF',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  salonDistText: { fontSize: 10, color: 'white', fontWeight: '700' },
-  salonInfo: { padding: 10 },
-  salonName: { fontSize: 14, fontWeight: '700', marginBottom: 5 },
-  salonAddrRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 5 },
-  salonAddr: { fontSize: 11, flex: 1 },
-  salonHdRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  salonHdDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#4CAF50' },
-  salonHd: { fontSize: 11, fontWeight: '600' },
+  /* Salons */
+  salonCard: { width: 200 },
+  salonImg: { width: 200, height: 140, borderRadius: radius.lg, backgroundColor: ui.surface },
 
-  /* ── À domicile banner ── */
-  homeBanner: {
-    borderRadius: 22,
-    padding: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    overflow: 'hidden',
-    minHeight: 134,
-  },
-  homeBannerDecor1: {
-    position: 'absolute',
-    width: 210,
-    height: 210,
-    borderRadius: 105,
-    backgroundColor: 'rgba(255,255,255,0.07)',
-    top: -70,
-    right: -55,
-  },
-  homeBannerDecor2: {
-    position: 'absolute',
-    width: 130,
-    height: 130,
-    borderRadius: 65,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    bottom: -45,
-    left: 110,
-  },
-  homeBannerLeft: { flex: 1, zIndex: 2 },
-  homeBannerTag: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 6 },
-  homeBannerTagText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: 'rgba(255,255,255,0.85)',
-    letterSpacing: 1.2,
-  },
-  homeBannerTitle: { fontSize: 19, fontWeight: '800', color: 'white', marginBottom: 4 },
-  homeBannerDesc: { fontSize: 12, color: 'rgba(255,255,255,0.85)', marginBottom: 14, lineHeight: 18 },
-  homeBannerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'white',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-  },
-  homeBannerBtnText: { fontSize: 13, fontWeight: '700', color: '#6C63FF' },
-  homeBannerRight: { marginLeft: 12, zIndex: 2 },
-  homeBannerIconCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
+  /* À domicile */
+  homeCard: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  homeIcon: {
+    width: 56, height: 56, borderRadius: 28, backgroundColor: ui.primarySoft,
+    alignItems: 'center', justifyContent: 'center',
   },
 
-  /* ── Barber cards ── */
-  barberCard: {
-    width: 130,
-    borderRadius: 18,
-    padding: 12,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.07,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  barberAvatar: {
-    width: 66,
-    height: 66,
-    borderRadius: 33,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
+  /* Coiffeurs */
+  barberCard: { width: 150, alignItems: 'center', padding: 14 },
+  barberAvatar: { width: 68, height: 68, borderRadius: 34, backgroundColor: ui.surface },
   barberAvailDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: '#4CAF50',
-    borderWidth: 2,
-    borderColor: 'white',
-    position: 'absolute',
-    top: 50,
-    right: 32,
+    position: 'absolute', bottom: 2, right: 2, width: 14, height: 14, borderRadius: 7,
+    backgroundColor: ui.success, borderWidth: 2, borderColor: ui.white,
   },
-  barberName: { fontSize: 12, fontWeight: '700', textAlign: 'center', marginTop: 6, marginBottom: 3 },
-  barberRatingRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 10 },
-  barberRating: { fontSize: 11 },
-  barberJobs: { fontSize: 11 },
-  barberBookBtn: { borderRadius: 10, overflow: 'hidden', width: '100%' },
-  barberBookGrad: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-  },
-  barberBookText: { fontSize: 11, fontWeight: '700', color: 'white' },
+  barberName: { fontSize: 15, fontWeight: '700', color: ui.ink, marginTop: 10, textAlign: 'center' },
+  barberRatingRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
+  barberRating: { fontSize: 12, color: ui.muted },
+  barberBookBtn: { marginTop: 12, height: 40, alignSelf: 'stretch', paddingHorizontal: 10 },
 
-  /* ── Mini map ── */
-  miniMapCard: { borderRadius: 20, overflow: 'hidden', height: 180 },
-  miniMap: { width: '100%', height: '100%' },
-  miniMapGrad: { position: 'absolute', inset: 0, justifyContent: 'flex-end', padding: 14 },
-  miniMapCTA: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(108,99,255,0.9)',
-    alignSelf: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 9,
-    borderRadius: 22,
-  },
-  miniMapCTAText: { color: 'white', fontSize: 13, fontWeight: '700' },
-  miniMarker: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#6C63FF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: 'white',
+  /* Tendances */
+  trendCard: { width: 160 },
+  trendImg: { width: 160, height: 200, borderRadius: radius.lg, backgroundColor: ui.surface },
+
+  /* Coiffures */
+  hairstyleCard: { width: 150 },
+  hairstyleImg: { width: 150, height: 190, borderRadius: radius.lg, backgroundColor: ui.surface },
+  deleteBtn: {
+    position: 'absolute', top: 8, right: 8, width: 34, height: 34, borderRadius: 17,
+    backgroundColor: ui.white, alignItems: 'center', justifyContent: 'center',
   },
 
-  /* ── Tendances ── */
-  hotBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FFEBEE',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-  },
-  hotBadgeText: { fontSize: 11, fontWeight: '800', color: '#FF6B6B' },
-  trendCard: {
-    width: 155,
-    height: 205,
-    borderRadius: 18,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  trendGrad: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 90,
-    padding: 12,
-    justifyContent: 'flex-end',
-  },
-  trendName: { fontSize: 13, fontWeight: '700', color: 'white', marginBottom: 6 },
-  trendMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  trendDiffBadge: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6 },
-  trendDiffText: { fontSize: 10, color: 'white', fontWeight: '700' },
-  trendScoreRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  trendScore: { fontSize: 11, color: '#FF6B6B', fontWeight: '700' },
-
-  /* ── Hairstyle cards ── */
-  hairstyleCard: {
-    width: 145,
-    height: 185,
-    borderRadius: 18,
-    overflow: 'hidden',
-    backgroundColor: '#ece9ff',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  cardDeleteBtn: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    borderRadius: 12,
-  },
-  addBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#6C63FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  hairstyleGrad: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 75,
-    padding: 10,
-    justifyContent: 'flex-end',
-  },
-  hairstyleName: { fontSize: 12, fontWeight: '700', color: 'white', marginBottom: 4 },
-  hairstylePriceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  hairstylePrice: { fontSize: 11, color: '#FFD700', fontWeight: '800' },
-  hairstyleDurPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  hairstyleDur: { fontSize: 9, color: 'rgba(255,255,255,0.85)' },
-
-  /* ── Add hairstyle modal ── */
+  /* Modale d'ajout */
   modalOverlay: { flex: 1, justifyContent: 'flex-end' },
   modalBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.45)' },
   modalSheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    paddingBottom: 36,
-    gap: 12,
+    backgroundColor: ui.white, borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    paddingHorizontal: 20, paddingTop: 10, paddingBottom: 36,
   },
-  modalHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(0,0,0,0.15)',
-    alignSelf: 'center',
-    marginBottom: 8,
-  },
-  modalTitle: { fontSize: 17, fontWeight: '700', marginBottom: 4 },
+  modalHandle: { width: 40, height: 5, borderRadius: 3, backgroundColor: ui.disabled, alignSelf: 'center', marginBottom: 14 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
   photoPickerBtn: {
-    alignSelf: 'center',
-    width: 100,
-    height: 120,
-    borderRadius: 14,
-    overflow: 'hidden',
-    borderWidth: 1.5,
-    borderColor: '#6C63FF',
-    borderStyle: 'dashed',
+    alignSelf: 'center', width: 110, height: 132, borderRadius: radius.md, overflow: 'hidden',
+    borderWidth: 1.5, borderColor: ui.primary, borderStyle: 'dashed', backgroundColor: ui.primarySoft,
+    marginBottom: 18,
   },
   photoPreview: { width: '100%', height: '100%' },
   photoPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  formInput: {
-    height: 46,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    fontSize: 14,
-  },
-  submitBtn: { marginTop: 4 },
-  submitBtnGrad: {
-    height: 50,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  submitBtnText: { color: 'white', fontSize: 15, fontWeight: '700' },
+  photoPlaceholderText: { color: ui.primary, fontSize: 12, fontWeight: '600', marginTop: 6, textAlign: 'center' },
 });

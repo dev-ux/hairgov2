@@ -80,7 +80,7 @@ export default function WelcomeScreen() {
         <TouchableOpacity
           style={[styles.button, styles.buttonDark]}
           activeOpacity={0.85}
-          onPress={() => navigation.navigate('Login', { userType: 'coiffeur' })}
+          onPress={() => navigation.navigate('ProIntro')}
         >
           <Text style={styles.buttonDarkText}>Je suis coiffeur</Text>
         </TouchableOpacity>
@@ -97,7 +97,7 @@ export default function WelcomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#fff' },
+  root: { flex: 1, backgroundColor: ui.white },
   center: { alignItems: 'center', justifyContent: 'center' },
   hero: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
   illustration: { width: 240, height: 240, alignItems: 'center', justifyContent: 'center', marginBottom: 36 },
@@ -115,9 +115,9 @@ const styles = StyleSheet.create({
   actions: { paddingHorizontal: 20, paddingBottom: 12, gap: 12 },
   button: { height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
   buttonPrimary: { backgroundColor: ui.primary },
-  buttonPrimaryText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  buttonPrimaryText: { color: ui.white, fontSize: 17, fontWeight: '700' },
   buttonDark: { backgroundColor: ui.ink },
-  buttonDarkText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  buttonDarkText: { color: ui.white, fontSize: 17, fontWeight: '700' },
   loginRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 18, marginBottom: 4 },
   loginText: { fontSize: 15, color: ui.ink },
   highlight: { backgroundColor: ui.primarySoft, paddingHorizontal: 6, paddingVertical: 2, transform: [{ rotate: '-1deg' }] },

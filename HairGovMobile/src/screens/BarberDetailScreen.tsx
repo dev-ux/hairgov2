@@ -4,18 +4,19 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
 } from 'react-native';
-import { AppImage } from '../components/AppImage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { API_URL } from '../config/constants';
+import { AppImage } from '../components/AppImage';
 import { FavoriteButton } from '../components/FavoriteButton';
 import { RootStackParamList } from '../navigation/AppNavigator';
+import {
+  Screen, ScreenHeader, Button, Card, SectionTitle, Badge, Stars, Loading, EmptyState, ListGroup, ListRow,
+} from '../components/kit';
+import { ui, type } from '../theme/ui';
 
 type Nav = StackNavigationProp<RootStackParamList, 'BarberDetail'>;
 type Route = RouteProp<RootStackParamList, 'BarberDetail'>;
@@ -39,8 +40,6 @@ interface HairdresserDetail {
   description?: string;
   rating_count?: number;
 }
-
-const HERO_HEIGHT = 300;
 
 const BarberDetailScreen = () => {
   const navigation = useNavigation<Nav>();
@@ -89,8 +88,8 @@ const BarberDetailScreen = () => {
         } else {
           throw new Error('Format de réponse inattendu');
         }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Une erreur est survenue');
+      } catch {
+        setError('Impossible de charger ce coiffeur. Vérifiez votre connexion.');
       } finally {
         setLoading(false);
       }
@@ -99,36 +98,31 @@ const BarberDetailScreen = () => {
     fetchBarberDetails();
   }, [barberId]);
 
-  const renderStars = (rating: number) =>
-    [1, 2, 3, 4, 5].map((i) => {
-      const name =
-        i <= Math.floor(rating) ? 'star' :
-        i === Math.floor(rating) + 1 && rating % 1 >= 0.5 ? 'star-half' :
-        'star-outline';
-      return <Ionicons key={i} name={name as any} size={16} color="#FF9800" />;
-    });
+  const goBack = () => navigation.goBack();
 
   if (loading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#6C63FF" />
-        <Text style={styles.loadingText}>Chargement...</Text>
-      </View>
+      <Screen>
+        <ScreenHeader onBack={goBack} />
+        <Loading full />
+      </Screen>
     );
   }
 
   if (error || !barber) {
     return (
-      <SafeAreaView style={styles.centered} edges={['top']}>
-        <View style={styles.errorIconWrap}>
-          <Ionicons name="wifi-outline" size={40} color="#6C63FF" />
+      <Screen>
+        <ScreenHeader onBack={goBack} />
+        <View style={styles.padded}>
+          <EmptyState
+            icon="cloud-offline-outline"
+            title="Coiffeur indisponible"
+            text={error || 'Ce coiffeur est introuvable.'}
+            action="Retour"
+            onAction={goBack}
+          />
         </View>
-        <Text style={styles.errorTitle}>Impossible de charger</Text>
-        <Text style={styles.errorSub}>{error || 'Coiffeur introuvable'}</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.retryText}>Retour</Text>
-        </TouchableOpacity>
-      </SafeAreaView>
+      </Screen>
     );
   }
 
@@ -139,366 +133,140 @@ const BarberDetailScreen = () => {
 
   const memberYear = new Date(barber.created_at).getFullYear();
 
+  const book = (serviceType: 'salon' | 'home') =>
+    navigation.navigate('HairdresserBooking', {
+      hairdresserId: barber.id,
+      hairdresserName: barber.user.full_name,
+      serviceType,
+    });
+
+  const stats = [
+    { value: String(barber.total_jobs), label: 'Prestations' },
+    { value: barber.average_rating.toFixed(1), label: 'Note', star: true },
+    { value: String(barber.rating_count || 0), label: 'Avis' },
+    { value: isNaN(memberYear) ? '—' : String(memberYear), label: 'Membre depuis' },
+  ];
+
   return (
-    <View style={styles.root}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+    <Screen>
+      <ScreenHeader
+        onBack={goBack}
+        right={<FavoriteButton itemId={barber.id} itemType="hairdresser" size={24} />}
+      />
 
-        {/* ── Hero ── */}
-        <View style={styles.hero}>
-          <LinearGradient
-            colors={['#6C63FF', '#9B94FF']}
-            style={styles.heroBg}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-          />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+        {/* Identité */}
+        <View style={styles.identity}>
+          <AppImage uri={photoUri} style={styles.avatar} />
+          <Text style={[type.title, styles.center, { marginTop: 14 }]}>{barber.user.full_name}</Text>
+          <Text style={[type.secondary, styles.center, { marginTop: 4 }]}>{barber.profession || 'Coiffeur'}</Text>
+          <View style={{ marginTop: 12 }}>
+            <Badge
+              label={barber.is_available ? 'Disponible' : 'Indisponible'}
+              tone={barber.is_available ? 'success' : 'neutral'}
+              icon={barber.is_available ? 'checkmark-circle' : 'time-outline'}
+            />
+          </View>
+        </View>
 
-          {/* Nav buttons */}
-          <SafeAreaView style={styles.heroNav} edges={['top']}>
-            <TouchableOpacity style={styles.navBtn} onPress={() => navigation.goBack()}>
-              <Ionicons name="arrow-back" size={22} color="#fff" />
-            </TouchableOpacity>
-            <View style={styles.navRight}>
-              <View style={styles.favWrap}>
-                <FavoriteButton itemId={barber.id} itemType="hairdresser" size={20} />
+        {/* Statistiques */}
+        <Card style={styles.stats}>
+          {stats.map((s, i) => (
+            <View key={s.label} style={[styles.statItem, i > 0 && styles.statSep]}>
+              <View style={styles.statValueRow}>
+                <Text style={styles.statNum}>{s.value}</Text>
+                {s.star && <Ionicons name="star" size={14} color={ui.star} />}
               </View>
+              <Text style={styles.statLabel} numberOfLines={1}>{s.label}</Text>
             </View>
-          </SafeAreaView>
+          ))}
+        </Card>
 
-          {/* Avatar */}
-          <View style={styles.avatarWrap}>
-            <AppImage uri={photoUri} style={styles.avatar} />
-            <View style={[styles.statusDot, { backgroundColor: barber.is_available ? '#4CAF50' : '#bbb' }]} />
-          </View>
-
-          {/* Name + profession */}
-          <Text style={styles.heroName}>{barber.user.full_name}</Text>
-          <View style={styles.profChip}>
-            <Ionicons name="cut" size={12} color="#6C63FF" />
-            <Text style={styles.profChipText}>{barber.profession || 'Coiffeur'}</Text>
-          </View>
-
-          {/* Availability pill */}
-          <View style={[styles.availPill, { backgroundColor: barber.is_available ? '#E8F5E9' : '#f5f5f5' }]}>
-            <View style={[styles.availDot, { backgroundColor: barber.is_available ? '#4CAF50' : '#bbb' }]} />
-            <Text style={[styles.availText, { color: barber.is_available ? '#388E3C' : '#999' }]}>
-              {barber.is_available ? 'Disponible maintenant' : 'Indisponible'}
-            </Text>
-          </View>
-        </View>
-
-        {/* ── Stats row ── */}
-        <View style={styles.statsRow}>
-          <View style={styles.statItem}>
-            <Text style={styles.statNum}>{barber.total_jobs}</Text>
-            <Text style={styles.statLabel}>Prestations</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statItem}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-              <Text style={styles.statNum}>{barber.average_rating.toFixed(1)}</Text>
-              <Ionicons name="star" size={14} color="#FF9800" />
-            </View>
-            <Text style={styles.statLabel}>Note</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statItem}>
-            <Text style={styles.statNum}>{barber.rating_count || 0}</Text>
-            <Text style={styles.statLabel}>Avis</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statItem}>
-            <Text style={styles.statNum}>{memberYear}</Text>
-            <Text style={styles.statLabel}>Membre</Text>
-          </View>
-        </View>
-
-        {/* ── Rating stars ── */}
-        <View style={styles.starsCard}>
-          <View style={styles.starsRow}>{renderStars(barber.average_rating)}</View>
-          <Text style={styles.starsCaption}>
-            {barber.average_rating.toFixed(1)} / 5 · {barber.rating_count || 0} avis clients
+        {/* Note */}
+        <SectionTitle title="Avis clients" />
+        <Card style={styles.ratingCard}>
+          <Stars value={barber.average_rating} size={18} />
+          <Text style={type.secondary}>
+            {barber.average_rating.toFixed(1)} / 5 · {barber.rating_count || 0} avis
           </Text>
-        </View>
+        </Card>
 
-        {/* ── À propos ── */}
+        {/* À propos */}
         {barber.description ? (
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.sectionIconWrap}>
-                <Ionicons name="person-outline" size={16} color="#6C63FF" />
-              </View>
-              <Text style={styles.sectionTitle}>À propos</Text>
-            </View>
-            <Text style={styles.aboutText}>{barber.description}</Text>
-          </View>
+          <>
+            <SectionTitle title="À propos" />
+            <Text style={type.body}>{barber.description}</Text>
+          </>
         ) : null}
 
-        {/* ── Coordonnées ── */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionIconWrap}>
-              <Ionicons name="call-outline" size={16} color="#6C63FF" />
-            </View>
-            <Text style={styles.sectionTitle}>Coordonnées</Text>
-          </View>
-
-          {barber.address ? (
-            <View style={styles.infoRow}>
-              <View style={styles.infoIconWrap}>
-                <Ionicons name="location-outline" size={18} color="#6C63FF" />
-              </View>
-              <Text style={styles.infoText}>{barber.address}</Text>
-            </View>
-          ) : null}
-
-          {barber.user.phone ? (
-            <View style={styles.infoRow}>
-              <View style={styles.infoIconWrap}>
-                <Ionicons name="call-outline" size={18} color="#6C63FF" />
-              </View>
-              <Text style={styles.infoText}>{barber.user.phone}</Text>
-            </View>
-          ) : null}
-
-          {barber.user.email ? (
-            <View style={styles.infoRow}>
-              <View style={styles.infoIconWrap}>
-                <Ionicons name="mail-outline" size={18} color="#6C63FF" />
-              </View>
-              <Text style={styles.infoText}>{barber.user.email}</Text>
-            </View>
-          ) : null}
-        </View>
-
-        <View style={{ height: 100 }} />
+        {/* Coordonnées */}
+        {barber.address || barber.user.phone || barber.user.email ? (
+          <>
+            <SectionTitle title="Coordonnées" />
+            <ListGroup>
+              {barber.address ? <ListRow icon="location-outline" label={barber.address} /> : null}
+              {barber.user.phone ? <ListRow icon="call-outline" label={barber.user.phone} /> : null}
+              {barber.user.email ? <ListRow icon="mail-outline" label={barber.user.email} /> : null}
+            </ListGroup>
+          </>
+        ) : null}
       </ScrollView>
 
-      {/* ── Sticky CTA ── */}
-      <View style={styles.ctaWrapper}>
+      {/* Réservation */}
+      <SafeAreaView edges={['bottom']} style={styles.cta}>
+        {!barber.is_available && (
+          <Text style={[type.secondary, styles.center, { marginBottom: 10 }]}>
+            Ce coiffeur n’accepte pas de réservation pour le moment.
+          </Text>
+        )}
         <View style={styles.ctaRow}>
-          <TouchableOpacity
-            style={[styles.ctaBtn, styles.ctaBtnSalon, !barber.is_available && styles.ctaBtnDisabled]}
+          <Button
+            label="En salon"
+            icon="business-outline"
             disabled={!barber.is_available}
-            onPress={() =>
-              navigation.navigate('HairdresserBooking', {
-                hairdresserId: barber.id,
-                hairdresserName: barber.user.full_name,
-                serviceType: 'salon',
-              })
-            }
-            activeOpacity={0.85}
-          >
-            <LinearGradient
-              colors={barber.is_available ? ['#6C63FF', '#8B84FF'] : ['#ccc', '#bbb']}
-              style={styles.ctaGrad}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-            >
-              <Ionicons name="business-outline" size={18} color="#fff" />
-              <Text style={styles.ctaText}>En salon</Text>
-            </LinearGradient>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.ctaBtn, styles.ctaBtnHome, !barber.is_available && styles.ctaBtnDisabled]}
+            onPress={() => book('salon')}
+            style={{ flex: 1 }}
+          />
+          <Button
+            label="À domicile"
+            icon="home-outline"
+            variant="dark"
             disabled={!barber.is_available}
-            onPress={() =>
-              navigation.navigate('HairdresserBooking', {
-                hairdresserId: barber.id,
-                hairdresserName: barber.user.full_name,
-                serviceType: 'home',
-              })
-            }
-            activeOpacity={0.85}
-          >
-            <LinearGradient
-              colors={barber.is_available ? ['#FF6B6B', '#FF8E53'] : ['#ccc', '#bbb']}
-              style={styles.ctaGrad}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-            >
-              <Ionicons name="home-outline" size={18} color="#fff" />
-              <Text style={styles.ctaText}>À domicile</Text>
-            </LinearGradient>
-          </TouchableOpacity>
+            onPress={() => book('home')}
+            style={{ flex: 1 }}
+          />
         </View>
-      </View>
-    </View>
+      </SafeAreaView>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f5f6fa' },
-  scrollContent: { paddingBottom: 24 },
+  padded: { paddingHorizontal: 20, paddingTop: 8 },
+  scroll: { paddingHorizontal: 20, paddingBottom: 24 },
+  center: { textAlign: 'center' },
 
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, backgroundColor: '#f5f6fa' },
-  loadingText: { fontSize: 14, color: '#999' },
-  errorIconWrap: {
-    width: 72, height: 72, borderRadius: 36,
-    backgroundColor: '#EEF0FF', justifyContent: 'center', alignItems: 'center',
-  },
-  errorTitle: { fontSize: 17, fontWeight: '700', color: '#333' },
-  errorSub: { fontSize: 13, color: '#999', textAlign: 'center', paddingHorizontal: 32 },
-  retryBtn: { backgroundColor: '#6C63FF', paddingHorizontal: 24, paddingVertical: 10, borderRadius: 20 },
-  retryText: { color: '#fff', fontWeight: '700' },
+  identity: { alignItems: 'center', paddingTop: 4, paddingBottom: 22 },
+  avatar: { width: 104, height: 104, borderRadius: 52, backgroundColor: ui.surface },
 
-  /* Hero */
-  hero: {
-    height: HERO_HEIGHT,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingBottom: 28,
-    overflow: 'visible',
-  },
-  heroBg: { ...StyleSheet.absoluteFill },
-  heroNav: {
-    position: 'absolute',
-    top: 0, left: 0, right: 0,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingBottom: 8,
-    zIndex: 10,
-  },
-  navBtn: {
-    width: 38, height: 38, borderRadius: 19,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    justifyContent: 'center', alignItems: 'center',
-  },
-  navRight: { flexDirection: 'row', gap: 8 },
-  favWrap: {
-    width: 38, height: 38, borderRadius: 19,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    justifyContent: 'center', alignItems: 'center',
-  },
+  stats: { flexDirection: 'row', paddingHorizontal: 0, paddingVertical: 16 },
+  statItem: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
+  statSep: { borderLeftWidth: 1, borderLeftColor: ui.border },
+  statValueRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  statNum: { fontSize: 20, fontWeight: '800', color: ui.ink },
+  statLabel: { ...type.caption, marginTop: 2 },
 
-  avatarWrap: { position: 'relative', marginBottom: 14 },
-  avatar: {
-    width: 96, height: 96, borderRadius: 48,
-    borderWidth: 3, borderColor: 'rgba(255,255,255,0.6)',
-  },
-  avatarPlaceholder: {
-    width: 96, height: 96, borderRadius: 48,
-    justifyContent: 'center', alignItems: 'center',
-    borderWidth: 3, borderColor: 'rgba(255,255,255,0.6)',
-  },
-  statusDot: {
-    position: 'absolute', bottom: 2, right: 2,
-    width: 18, height: 18, borderRadius: 9,
-    borderWidth: 2.5, borderColor: '#fff',
-  },
+  ratingCard: { alignItems: 'center', gap: 8 },
 
-  heroName: { fontSize: 22, fontWeight: '800', color: '#fff', marginBottom: 6 },
-  profChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: '#fff',
-    paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12,
-    marginBottom: 10,
-  },
-  profChipText: { fontSize: 12, fontWeight: '700', color: '#6C63FF' },
-
-  availPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 14, paddingVertical: 5, borderRadius: 20,
-  },
-  availDot: { width: 8, height: 8, borderRadius: 4 },
-  availText: { fontSize: 12, fontWeight: '700' },
-
-  /* Stats */
-  statsRow: {
-    flexDirection: 'row',
-    backgroundColor: '#fff',
-    marginHorizontal: 16,
-    marginTop: -20,
-    borderRadius: 18,
-    paddingVertical: 18,
-    shadowColor: '#6C63FF',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    elevation: 6,
-  },
-  statItem: { flex: 1, alignItems: 'center' },
-  statNum: { fontSize: 20, fontWeight: '800', color: '#1a1a2e' },
-  statLabel: { fontSize: 11, color: '#aaa', marginTop: 2 },
-  statDivider: { width: 1, backgroundColor: '#f0f0f0' },
-
-  /* Stars card */
-  starsCard: {
-    backgroundColor: '#fff',
-    marginHorizontal: 16,
-    marginTop: 12,
-    borderRadius: 16,
-    paddingVertical: 14,
-    alignItems: 'center',
-    gap: 6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  starsRow: { flexDirection: 'row', gap: 4 },
-  starsCaption: { fontSize: 12, color: '#999' },
-
-  /* Sections */
-  section: {
-    backgroundColor: '#fff',
-    marginHorizontal: 16,
-    marginTop: 12,
-    borderRadius: 16,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  sectionIconWrap: {
-    width: 28, height: 28, borderRadius: 8,
-    backgroundColor: '#EEF0FF', justifyContent: 'center', alignItems: 'center',
-  },
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: '#1a1a2e' },
-  aboutText: { fontSize: 14, color: '#666', lineHeight: 22 },
-
-  infoRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1, borderBottomColor: '#f5f5f5',
-  },
-  infoIconWrap: {
-    width: 36, height: 36, borderRadius: 10,
-    backgroundColor: '#EEF0FF', justifyContent: 'center', alignItems: 'center',
-  },
-  infoText: { fontSize: 14, color: '#444', flex: 1 },
-
-  /* CTA */
-  ctaWrapper: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
-    backgroundColor: '#fff',
+  cta: {
+    backgroundColor: ui.white,
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 28,
+    paddingBottom: 8,
     borderTopWidth: 1,
-    borderTopColor: '#f0f0f0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 8,
+    borderTopColor: ui.border,
   },
   ctaRow: { flexDirection: 'row', gap: 10 },
-  ctaBtn: { borderRadius: 16, overflow: 'hidden', flex: 1 },
-  ctaBtnSalon: {},
-  ctaBtnHome: {},
-  ctaBtnDisabled: { opacity: 0.7 },
-  ctaGrad: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 8, paddingVertical: 16,
-  },
-  ctaText: { fontSize: 15, fontWeight: '800', color: '#fff' },
 });
 
 export default BarberDetailScreen;

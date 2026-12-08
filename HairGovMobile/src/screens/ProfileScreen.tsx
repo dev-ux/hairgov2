@@ -7,23 +7,21 @@ import {
   ScrollView,
   Alert,
   Modal,
-  TextInput,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { AppImage } from '../components/AppImage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { GuestPrompt, useIsGuest } from '../components/GuestPrompt';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../contexts/AuthContext';
-import { useTheme } from '../contexts/ThemeContext';
 import { API_URL } from '../config/constants';
+import { ui, type } from '../theme/ui';
+import { Screen, ScreenHeader, Button, TextField, ListGroup, ListRow } from '../components/kit';
 
 const API_BASE_URL = API_URL.replace('/api/v1', '');
 
@@ -36,16 +34,6 @@ type RootStackParamList = {
   Payments: undefined;
   Logout: undefined;
 };
-
-type MenuItem = { id: string; title: string; icon: string; screen: string; color: string };
-
-const MENU_ITEMS: MenuItem[] = [
-  { id: '1', title: 'Favoris',      icon: 'heart-outline',       screen: 'Favorites',  color: '#FF6B6B' },
-  { id: '2', title: 'Statistiques', icon: 'stats-chart-outline',  screen: 'Statistics', color: '#6C63FF' },
-  { id: '3', title: 'Paiements',    icon: 'card-outline',         screen: 'Payments',   color: '#4CAF50' },
-  { id: '4', title: 'Paramètres',   icon: 'settings-outline',     screen: 'Settings',   color: '#FF9800' },
-  { id: '5', title: 'Déconnexion',  icon: 'log-out-outline',      screen: 'Logout',     color: '#F44336' },
-];
 
 const getProfileImageUrl = (profilePhoto?: string, profilePicture?: string): string | null => {
   const photo = profilePhoto || profilePicture;
@@ -62,7 +50,6 @@ const ProfileScreen = () => {
   const route = useRoute();
   const isGuest = useIsGuest();
   const { user, updateUser, logout } = useAuth();
-  const { colors } = useTheme();
 
   const [editModal, setEditModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -85,7 +72,7 @@ const ProfileScreen = () => {
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission refusée', 'L\'accès à la galerie est nécessaire pour changer votre photo.');
+      Alert.alert('Autorisation requise', 'Autorisez l’accès à vos photos pour changer votre photo de profil.');
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -102,7 +89,7 @@ const ProfileScreen = () => {
   const takePhoto = async () => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission refusée', 'L\'accès à la caméra est nécessaire.');
+      Alert.alert('Autorisation requise', 'Autorisez l’accès à l’appareil photo.');
       return;
     }
     const result = await ImagePicker.launchCameraAsync({
@@ -116,16 +103,16 @@ const ProfileScreen = () => {
   };
 
   const handlePhotoOptions = () => {
-    Alert.alert('Photo de profil', 'Choisissez une option', [
-      { text: 'Galerie',   onPress: pickImage },
-      { text: 'Caméra',    onPress: takePhoto },
-      { text: 'Annuler',   style: 'cancel' },
+    Alert.alert('Photo de profil', undefined, [
+      { text: 'Prendre une photo', onPress: takePhoto },
+      { text: 'Choisir dans la galerie', onPress: pickImage },
+      { text: 'Annuler', style: 'cancel' },
     ]);
   };
 
   const handleSave = async () => {
     if (!editName.trim()) {
-      Alert.alert('Erreur', 'Le nom est obligatoire');
+      Alert.alert('Nom requis', 'Veuillez indiquer votre nom complet.');
       return;
     }
     try {
@@ -155,12 +142,12 @@ const ProfileScreen = () => {
         updateUser(data.data?.user ?? data.data ?? { full_name: editName, email: editEmail, phone: editPhone });
         setPhotoVersion(v => v + 1);
         setEditModal(false);
-        Alert.alert('Succès', 'Profil mis à jour avec succès !');
+        Alert.alert('Profil mis à jour', 'Vos informations ont bien été enregistrées.');
       } else {
-        Alert.alert('Erreur', data.message || 'Impossible de mettre à jour le profil');
+        Alert.alert('Enregistrement impossible', data?.error?.message || data.message || 'Réessayez plus tard.');
       }
     } catch {
-      Alert.alert('Erreur', 'Une erreur est survenue');
+      Alert.alert('Enregistrement impossible', 'Vérifiez votre connexion et réessayez.');
     } finally {
       setSaving(false);
     }
@@ -169,17 +156,43 @@ const ProfileScreen = () => {
   const handleLogout = async () => {
     try {
       await logout();
-      navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
-    } catch {
-      Alert.alert('Erreur', 'Une erreur est survenue lors de la déconnexion');
-    }
+    } catch { /* on quitte quand même */ }
+    await AsyncStorage.multiRemove(['userToken', 'refreshToken', 'userData']).catch(() => {});
+    navigation.reset({ index: 0, routes: [{ name: 'Welcome' as any }] });
   };
+
+  // Suppression du compte (exigée par l'App Store)
+  const confirmDelete = () =>
+    Alert.alert(
+      'Supprimer mon compte',
+      'Vos informations personnelles seront effacées et vous ne pourrez plus vous connecter. Cette action est définitive.',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const token = await AsyncStorage.getItem('userToken');
+              const res = await fetch(`${API_URL}/auth/account`, {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${token}` },
+              });
+              if (!res.ok) throw new Error();
+              await handleLogout();
+            } catch {
+              Alert.alert('Suppression impossible', 'Réessayez dans un instant ou contactez Scizz.');
+            }
+          },
+        },
+      ]
+    );
 
   const handleMenuPress = (screen: string) => {
     if (screen === 'Logout') {
-      Alert.alert('Déconnexion', 'Êtes-vous sûr de vouloir vous déconnecter ?', [
+      Alert.alert('Se déconnecter', 'Voulez-vous vous déconnecter ?', [
         { text: 'Annuler', style: 'cancel' },
-        { text: 'Déconnexion', style: 'destructive', onPress: handleLogout },
+        { text: 'Se déconnecter', style: 'destructive', onPress: handleLogout },
       ]);
     } else {
       navigation.navigate(screen as any);
@@ -189,6 +202,7 @@ const ProfileScreen = () => {
   const profileImageUrl = getProfileImageUrl(user?.profile_photo, user?.profile_picture);
   const profileImageUrlCacheBusted = profileImageUrl ? `${profileImageUrl}?v=${photoVersion}` : null;
   const currentPhotoUri = editPhoto || profileImageUrl;
+  const initials = (user?.full_name || '?').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
   if (isGuest) {
     return (
@@ -200,242 +214,136 @@ const ProfileScreen = () => {
     );
   }
 
+  const isTab = route.name === 'Account';
+
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+    <Screen>
+      {!isTab && <ScreenHeader title="Mon profil" onBack={() => navigation.goBack()} />}
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {isTab && <Text style={[type.display, styles.pageTitle]}>Compte</Text>}
 
-        {/* Header gradient */}
-        <LinearGradient colors={['#6C63FF', '#8B84FF']} style={styles.headerGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-          <View style={styles.headerTop}>
-            {route.name === 'Account' ? (
-              <View style={{ width: 36 }} />
-            ) : (
-              <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-                <Ionicons name="arrow-back" size={22} color="#fff" />
-              </TouchableOpacity>
-            )}
-            <Text style={styles.headerTitle}>Mon Profil</Text>
-            <TouchableOpacity style={styles.editBtn} onPress={openEditModal}>
-              <Ionicons name="create-outline" size={18} color="#fff" />
-              <Text style={styles.editBtnText}>Modifier</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Avatar */}
-          <View style={styles.avatarSection}>
-            <TouchableOpacity style={styles.avatarWrap} onPress={openEditModal}>
+        {/* En-tête : photo, nom, téléphone */}
+        <View style={styles.header}>
+          <TouchableOpacity onPress={openEditModal} activeOpacity={0.8}>
+            {profileImageUrlCacheBusted ? (
               <AppImage uri={profileImageUrlCacheBusted} style={styles.avatar} />
-              <View style={styles.avatarEditBadge}>
-                <Ionicons name="camera" size={14} color="#fff" />
+            ) : (
+              <View style={[styles.avatar, styles.avatarFallback]}>
+                <Text style={styles.initials}>{initials}</Text>
               </View>
-            </TouchableOpacity>
-
-            <Text style={styles.userName}>{user?.full_name || 'Utilisateur'}</Text>
-            {user?.email ? <Text style={styles.userEmail}>{user.email}</Text> : null}
-            {user?.phone ? (
-              <View style={styles.phonePill}>
-                <Ionicons name="call-outline" size={12} color="#fff" />
-                <Text style={styles.phoneText}>{user.phone}</Text>
-              </View>
-            ) : null}
-          </View>
-        </LinearGradient>
-
-        {/* Stats row */}
-        <View style={[styles.statsCard, { backgroundColor: colors.card }]}>
-          <View style={styles.statItem}>
-            <Text style={[styles.statNum, { color: colors.text }]}>0</Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Réservations</Text>
-          </View>
-          <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-          <View style={styles.statItem}>
-            <Text style={[styles.statNum, { color: colors.text }]}>0</Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Favoris</Text>
-          </View>
-          <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-          <View style={styles.statItem}>
-            <Text style={[styles.statNum, { color: colors.text }]}>0</Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Avis</Text>
-          </View>
+            )}
+            <View style={styles.cameraBadge}>
+              <Ionicons name="camera" size={16} color={ui.white} />
+            </View>
+          </TouchableOpacity>
+          <Text style={styles.name}>{user?.full_name || 'Utilisateur'}</Text>
+          {user?.phone ? <Text style={styles.meta}>{user.phone}</Text> : null}
+          {user?.email ? <Text style={styles.meta}>{user.email}</Text> : null}
         </View>
 
-        {/* Menu */}
-        <View style={[styles.menuCard, { backgroundColor: colors.card }]}>
-          {MENU_ITEMS.map((item, index) => (
-            <TouchableOpacity
-              key={item.id}
-              style={[styles.menuRow, index < MENU_ITEMS.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border }]}
-              onPress={() => handleMenuPress(item.screen)}
-            >
-              <View style={[styles.menuIconWrap, { backgroundColor: `${item.color}18` }]}>
-                <Ionicons name={item.icon as any} size={20} color={item.color} />
-              </View>
-              <Text style={[styles.menuLabel, { color: item.screen === 'Logout' ? '#F44336' : colors.text }]}>
-                {item.title}
-              </Text>
-              {item.screen !== 'Logout' && (
-                <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} style={{ marginLeft: 'auto' }} />
-              )}
-            </TouchableOpacity>
-          ))}
-        </View>
+        <ListGroup title="Informations de compte">
+          <ListRow icon="person-outline" label="Modifier mon profil" onPress={openEditModal} />
+          <ListRow icon="settings-outline" label="Paramètres" onPress={() => handleMenuPress('Settings')} />
+        </ListGroup>
 
+        <ListGroup title="Mon activité">
+          <ListRow icon="heart-outline" label="Favoris" onPress={() => handleMenuPress('Favorites')} />
+          <ListRow icon="stats-chart-outline" label="Statistiques" onPress={() => handleMenuPress('Statistics')} />
+        </ListGroup>
+
+        <ListGroup title="Compte">
+          <ListRow icon="log-out-outline" label="Se déconnecter" onPress={() => handleMenuPress('Logout')} />
+          <ListRow icon="trash-outline" label="Supprimer mon compte" onPress={confirmDelete} danger />
+        </ListGroup>
       </ScrollView>
 
-      {/* ── Edit Profile Modal ── */}
-      <Modal visible={editModal} transparent animationType="slide">
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalOuter}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHandle} />
-
+      {/* Modification du profil */}
+      <Modal visible={editModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setEditModal(false)}>
+        <SafeAreaView style={styles.modalRoot} edges={['top', 'bottom']}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Modifier le profil</Text>
-              <TouchableOpacity onPress={() => setEditModal(false)}>
-                <Ionicons name="close" size={24} color="#333" />
+              <TouchableOpacity onPress={() => setEditModal(false)} hitSlop={12} style={styles.modalHeaderBtn}>
+                <Ionicons name="close" size={26} color={ui.ink} />
               </TouchableOpacity>
+              <Text style={styles.modalTitle}>Modifier le profil</Text>
+              <View style={styles.modalHeaderBtn} />
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {/* Photo picker */}
-              <View style={styles.photoPickerSection}>
-                <TouchableOpacity style={styles.photoPicker} onPress={handlePhotoOptions}>
+            <ScrollView contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <TouchableOpacity style={styles.photoPicker} onPress={handlePhotoOptions} activeOpacity={0.8}>
+                {currentPhotoUri ? (
                   <AppImage uri={currentPhotoUri} style={styles.photoPreview} />
-                  <View style={styles.photoCameraBadge}>
-                    <Ionicons name="camera" size={16} color="#fff" />
+                ) : (
+                  <View style={[styles.photoPreview, styles.avatarFallback]}>
+                    <Ionicons name="person" size={44} color={ui.primary} />
                   </View>
-                </TouchableOpacity>
-                <Text style={styles.photoHint}>Appuyez pour changer la photo</Text>
-              </View>
-
-              {/* Fields */}
-              <View style={styles.fields}>
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Nom complet *</Text>
-                  <View style={styles.fieldInputWrap}>
-                    <Ionicons name="person-outline" size={17} color="#999" />
-                    <TextInput
-                      style={styles.fieldInput}
-                      value={editName}
-                      onChangeText={setEditName}
-                      placeholder="Votre nom complet"
-                      placeholderTextColor="#ccc"
-                    />
-                  </View>
+                )}
+                <View style={styles.cameraBadge}>
+                  <Ionicons name="camera" size={16} color={ui.white} />
                 </View>
-
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Email</Text>
-                  <View style={styles.fieldInputWrap}>
-                    <Ionicons name="mail-outline" size={17} color="#999" />
-                    <TextInput
-                      style={styles.fieldInput}
-                      value={editEmail}
-                      onChangeText={setEditEmail}
-                      placeholder="votre@email.com"
-                      placeholderTextColor="#ccc"
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                    />
-                  </View>
-                </View>
-
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Téléphone</Text>
-                  <View style={styles.fieldInputWrap}>
-                    <Ionicons name="call-outline" size={17} color="#999" />
-                    <TextInput
-                      style={styles.fieldInput}
-                      value={editPhone}
-                      onChangeText={setEditPhone}
-                      placeholder="+225 XX XX XX XX XX"
-                      placeholderTextColor="#ccc"
-                      keyboardType="phone-pad"
-                    />
-                  </View>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                style={[styles.saveBtn, saving && { opacity: 0.7 }]}
-                onPress={handleSave}
-                disabled={saving}
-              >
-                <LinearGradient colors={['#6C63FF', '#8B84FF']} style={styles.saveBtnGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
-                  {saving ? (
-                    <ActivityIndicator color="#fff" />
-                  ) : (
-                    <>
-                      <Ionicons name="checkmark-circle-outline" size={18} color="#fff" />
-                      <Text style={styles.saveBtnText}>Enregistrer</Text>
-                    </>
-                  )}
-                </LinearGradient>
               </TouchableOpacity>
+              <Text style={styles.photoHint}>{currentPhotoUri ? 'Modifier la photo' : 'Ajouter une photo de profil'}</Text>
+
+              <TextField
+                label="Nom complet"
+                icon="person-outline"
+                value={editName}
+                onChangeText={setEditName}
+                placeholder="Prénom Nom"
+              />
+              <TextField
+                label="E-mail"
+                icon="mail-outline"
+                value={editEmail}
+                onChangeText={setEditEmail}
+                placeholder="adresse@mail.com"
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+              <TextField
+                label="Téléphone"
+                icon="call-outline"
+                value={editPhone}
+                onChangeText={setEditPhone}
+                placeholder="+225 XX XX XX XX XX"
+                keyboardType="phone-pad"
+              />
             </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
+
+            <View style={styles.modalFooter}>
+              <Button label="Enregistrer" onPress={handleSave} loading={saving} />
+            </View>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
       </Modal>
-    </SafeAreaView>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  content: { paddingHorizontal: 20, paddingBottom: 48 },
+  pageTitle: { marginTop: 12, marginBottom: 8 },
 
-  // Header
-  headerGrad: { paddingHorizontal: 20, paddingBottom: 32, paddingTop: 12 },
-  headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#fff' },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
-  editBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 18 },
-  editBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  header: { alignItems: 'center', marginTop: 8, marginBottom: 24 },
+  avatar: { width: 96, height: 96, borderRadius: 48 },
+  avatarFallback: { backgroundColor: ui.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  initials: { fontSize: 32, fontWeight: '800', color: ui.primary },
+  cameraBadge: {
+    position: 'absolute', right: 0, bottom: 0, width: 32, height: 32, borderRadius: 16, backgroundColor: ui.primary,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: ui.white,
+  },
+  name: { ...type.title, marginTop: 14, textAlign: 'center' },
+  meta: { ...type.secondary, marginTop: 4 },
 
-  avatarSection: { alignItems: 'center' },
-  avatarWrap: { position: 'relative', marginBottom: 12 },
-  avatar: { width: 100, height: 100, borderRadius: 50, borderWidth: 3, borderColor: '#fff' },
-  avatarPlaceholder: { width: 100, height: 100, borderRadius: 50, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#fff' },
-  avatarEditBadge: { position: 'absolute', bottom: 0, right: 0, width: 28, height: 28, borderRadius: 14, backgroundColor: '#FF6B6B', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#fff' },
-  userName: { fontSize: 20, fontWeight: '800', color: '#fff', marginBottom: 4 },
-  userEmail: { fontSize: 13, color: 'rgba(255,255,255,0.8)', marginBottom: 8 },
-  phonePill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14 },
-  phoneText: { fontSize: 12, color: '#fff', fontWeight: '500' },
-
-  // Stats
-  statsCard: { flexDirection: 'row', marginHorizontal: 20, marginTop: -16, borderRadius: 16, padding: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 12, elevation: 5 },
-  statItem: { flex: 1, alignItems: 'center' },
-  statNum: { fontSize: 22, fontWeight: '800' },
-  statLabel: { fontSize: 11, marginTop: 2 },
-  statDivider: { width: 1 },
-
-  // Menu
-  menuCard: { marginHorizontal: 20, marginTop: 16, borderRadius: 16, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 3, marginBottom: 32 },
-  menuRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
-  menuIconWrap: { width: 38, height: 38, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  menuLabel: { fontSize: 15, fontWeight: '500' },
-
-  // Modal
-  modalOuter: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },
-  modalSheet: { backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 40, maxHeight: '92%' },
-  modalHandle: { width: 36, height: 4, backgroundColor: '#e0e0e0', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: '700', color: '#1a1a2e' },
-
-  photoPickerSection: { alignItems: 'center', marginBottom: 24 },
-  photoPicker: { position: 'relative' },
-  photoPreview: { width: 90, height: 90, borderRadius: 45, borderWidth: 3, borderColor: '#6C63FF' },
-  photoPlaceholder: { width: 90, height: 90, borderRadius: 45, backgroundColor: '#f5f5f5', justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#e0e0e0' },
-  photoCameraBadge: { position: 'absolute', bottom: 0, right: 0, width: 28, height: 28, borderRadius: 14, backgroundColor: '#6C63FF', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#fff' },
-  photoHint: { marginTop: 8, fontSize: 12, color: '#999' },
-
-  fields: { gap: 16, marginBottom: 24 },
-  fieldGroup: { gap: 6 },
-  fieldLabel: { fontSize: 13, fontWeight: '600', color: '#555' },
-  fieldInputWrap: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1.5, borderColor: '#eee', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, backgroundColor: '#fafafa' },
-  fieldInput: { flex: 1, fontSize: 15, color: '#333' },
-
-  saveBtn: { borderRadius: 14, overflow: 'hidden' },
-  saveBtnGrad: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 14 },
-  saveBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  modalRoot: { flex: 1, backgroundColor: ui.white },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 6, paddingBottom: 10, minHeight: 44 },
+  modalHeaderBtn: { minWidth: 40 },
+  modalTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: ui.ink },
+  modalContent: { padding: 20, paddingBottom: 32 },
+  photoPicker: { alignSelf: 'center', marginTop: 4 },
+  photoPreview: { width: 112, height: 112, borderRadius: 56 },
+  photoHint: { textAlign: 'center', color: ui.primary, fontWeight: '700', marginTop: 10, marginBottom: 18 },
+  modalFooter: { paddingHorizontal: 20, paddingVertical: 10 },
 });
 
 export default ProfileScreen;

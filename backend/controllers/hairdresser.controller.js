@@ -167,6 +167,17 @@ exports.updateAvailability = async (req, res) => {
       });
     }
 
+    // Pas de mise en ligne avant la validation du profil
+    if (is_available && hairdresser.registration_status !== 'approved') {
+      return res.status(403).json({
+        success: false,
+        error: {
+          code: 'REGISTRATION_PENDING',
+          message: 'Votre profil est en cours de validation. Vous pourrez passer en ligne une fois validé.'
+        }
+      });
+    }
+
     // Vérifier le solde si activation
     if (is_available && hairdresser.balance < parseFloat(process.env.RESERVATION_FEE)) {
       return res.status(400).json({
@@ -1012,23 +1023,18 @@ exports.getHairdresserDetails = async (req, res) => {
     
     console.log('Coiffeur de base trouvé:', hairdresserBasic ? 'Oui' : 'Non');
     
+    // Un coiffeur non validé par l'admin reste invisible des clients
+    if (hairdresserBasic && hairdresserBasic.registration_status !== 'approved') {
+      hairdresserBasic = null;
+    }
+
     if (!hairdresserBasic) {
-      // Lister tous les coiffeurs disponibles pour débogage
-      const allHairdressers = await Hairdresser.findAll({
-        attributes: ['id', 'user_id'],
-        limit: 10
-      });
-      console.log('🔍 Liste des coiffeurs disponibles (IDs):', allHairdressers.map(h => ({ id: h.id, user_id: h.user_id })));
-      
       return res.status(404).json({
         success: false,
-        error: {
-          code: 'HAIRDRESSER_NOT_FOUND',
-          message: 'Coiffeur introuvable',
-          details: `Aucun coiffeur trouvé avec l'ID ${id} (hairdresser_id ou user_id). IDs disponibles: ${allHairdressers.map(h => h.id).join(', ')}`
-        }
+        error: { code: 'HAIRDRESSER_NOT_FOUND', message: 'Coiffeur introuvable' }
       });
     }
+
 
     console.log('Tentative de récupération des détails du coiffeur avec l\'ID:', hairdresserBasic.id);
     

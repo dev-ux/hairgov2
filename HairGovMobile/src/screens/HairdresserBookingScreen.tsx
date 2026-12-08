@@ -3,14 +3,12 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
-  TextInput,
   Alert,
-  ActivityIndicator,
   Modal,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -19,6 +17,10 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { API_URL } from '../config/constants';
+import {
+  Screen, ScreenHeader, Button, TextField, Card, SectionTitle, EmptyState, Loading, Chip,
+} from '../components/kit';
+import { ui, radius, type } from '../theme/ui';
 
 type RouteProps = RouteProp<RootStackParamList, 'HairdresserBooking'>;
 type NavProps = NativeStackNavigationProp<RootStackParamList>;
@@ -33,6 +35,8 @@ interface Hairstyle {
 
 const SERVICE_FEE = 500;
 const PRICE_PER_MIN = 200;
+
+const formatPrice = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
 
 export default function HairdresserBookingScreen() {
   const route = useRoute<RouteProps>();
@@ -82,7 +86,7 @@ export default function HairdresserBookingScreen() {
         setHairstyles(list);
       }
     } catch {
-      Alert.alert('Erreur', 'Impossible de charger les services disponibles');
+      Alert.alert('Erreur', 'Impossible de charger les prestations.');
     } finally {
       setLoadingHairstyles(false);
     }
@@ -108,11 +112,11 @@ export default function HairdresserBookingScreen() {
 
   const handleSubmit = async () => {
     if (!selectedHairstyle) {
-      Alert.alert('Service requis', 'Veuillez sélectionner un service');
+      Alert.alert('Prestation requise', 'Veuillez choisir une prestation.');
       return;
     }
     if (serviceType === 'home' && !address.trim()) {
-      Alert.alert('Adresse requise', 'Veuillez entrer votre adresse pour la prestation à domicile');
+      Alert.alert('Adresse requise', 'Veuillez indiquer votre adresse pour une prestation à domicile.');
       return;
     }
 
@@ -120,7 +124,7 @@ export default function HairdresserBookingScreen() {
       setSubmitting(true);
 
       if (!clientName || !clientPhone) {
-        Alert.alert('Connexion requise', 'Veuillez vous connecter pour réserver');
+        Alert.alert('Connexion requise', 'Veuillez vous connecter pour réserver.');
         navigation.navigate('Login');
         return;
       }
@@ -152,7 +156,7 @@ export default function HairdresserBookingScreen() {
       if (result.success) {
         setShowSuccess(true);
       } else {
-        Alert.alert('Erreur', result.message || 'Impossible de créer la réservation');
+        Alert.alert('Erreur', result.message || 'Impossible de créer la réservation.');
       }
     } catch {
       Alert.alert('Erreur', 'Une erreur est survenue. Veuillez réessayer.');
@@ -161,168 +165,136 @@ export default function HairdresserBookingScreen() {
     }
   };
 
+  const header = (
+    <View>
+      <ScreenHeader title="Réserver" onBack={() => navigation.goBack()} />
+      <Text style={[type.secondary, styles.subtitle]} numberOfLines={1}>{hairdresserName}</Text>
+    </View>
+  );
+
   if (loadingHairstyles) {
     return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#6C63FF" />
-          <Text style={styles.loadingText}>Chargement des services...</Text>
-        </View>
-      </SafeAreaView>
+      <Screen>
+        {header}
+        <Loading full />
+      </Screen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color="#333" />
-        </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle}>Réserver</Text>
-          <Text style={styles.headerSub}>{hairdresserName}</Text>
-        </View>
-        <View style={{ width: 40 }} />
-      </View>
+    <Screen>
+      {header}
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        {/* Type de service */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Type de prestation</Text>
-          <View style={styles.serviceTypeRow}>
-            <TouchableOpacity
-              style={[styles.typeBtn, serviceType === 'salon' && styles.typeBtnActive]}
-              onPress={() => setServiceType('salon')}
-            >
-              <Ionicons name="business" size={20} color={serviceType === 'salon' ? '#fff' : '#6C63FF'} />
-              <Text style={[styles.typeBtnText, serviceType === 'salon' && styles.typeBtnTextActive]}>
-                En salon
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.typeBtn, serviceType === 'home' && styles.typeBtnActive]}
-              onPress={() => setServiceType('home')}
-            >
-              <Ionicons name="home" size={20} color={serviceType === 'home' ? '#fff' : '#6C63FF'} />
-              <Text style={[styles.typeBtnText, serviceType === 'home' && styles.typeBtnTextActive]}>
-                À domicile
-              </Text>
-            </TouchableOpacity>
-          </View>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Type de prestation */}
+        <SectionTitle title="Où ?" />
+        <View style={styles.typeRow}>
+          <Chip
+            label="En salon"
+            icon="business-outline"
+            active={serviceType === 'salon'}
+            onPress={() => setServiceType('salon')}
+          />
+          <Chip
+            label="À domicile"
+            icon="home-outline"
+            active={serviceType === 'home'}
+            onPress={() => setServiceType('home')}
+          />
         </View>
 
-        {/* Adresse domicile */}
         {serviceType === 'home' && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Votre adresse</Text>
-            <View style={styles.inputRow}>
-              <Ionicons name="location-outline" size={20} color="#6C63FF" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                value={address}
-                onChangeText={setAddress}
-                placeholder="Ex: Cocody, Rue des Jardins, Abidjan"
-                placeholderTextColor="#999"
-              />
-            </View>
+          <View style={{ marginTop: 16 }}>
+            <TextField
+              label="Votre adresse"
+              icon="location-outline"
+              value={address}
+              onChangeText={setAddress}
+              placeholder="Ex. : Cocody, rue des Jardins, Abidjan"
+            />
           </View>
         )}
 
-        {/* Sélection du service */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Choisir un service</Text>
-          {hairstyles.length === 0 ? (
-            <Text style={styles.emptyText}>Aucun service disponible</Text>
-          ) : (
-            hairstyles.map((h) => (
-              <TouchableOpacity
-                key={h.id}
-                style={[styles.serviceCard, selectedHairstyle?.id === h.id && styles.serviceCardActive]}
-                onPress={() => setSelectedHairstyle(h)}
-              >
-                <View style={styles.serviceInfo}>
-                  <Text style={[styles.serviceName, selectedHairstyle?.id === h.id && styles.serviceNameActive]}>
-                    {h.name}
-                  </Text>
-                  <Text style={styles.serviceCategory}>{h.category}</Text>
-                  <Text style={styles.serviceDuration}>
-                    <Ionicons name="time-outline" size={12} /> {h.estimated_duration} min
-                  </Text>
-                </View>
-                <View style={styles.serviceRight}>
-                  <Text style={[styles.servicePrice, selectedHairstyle?.id === h.id && styles.servicePriceActive]}>
-                    {(h.estimated_duration * PRICE_PER_MIN).toLocaleString()} FCFA
-                  </Text>
-                  {selectedHairstyle?.id === h.id && (
-                    <Ionicons name="checkmark-circle" size={22} color="#6C63FF" />
-                  )}
-                </View>
-              </TouchableOpacity>
-            ))
-          )}
-        </View>
+        {/* Prestation */}
+        <SectionTitle title="Prestation" />
+        {hairstyles.length === 0 ? (
+          <EmptyState icon="cut-outline" title="Aucune prestation disponible" text="Veuillez réessayer plus tard." />
+        ) : (
+          <View style={{ gap: 10 }}>
+            {hairstyles.map((h) => {
+              const active = selectedHairstyle?.id === h.id;
+              return (
+                <Card
+                  key={h.id}
+                  style={[styles.serviceCard, active && styles.serviceCardActive]}
+                  onPress={() => setSelectedHairstyle(h)}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={type.headline}>{h.name}</Text>
+                    {h.category ? <Text style={[type.secondary, { marginTop: 2 }]}>{h.category}</Text> : null}
+                    <View style={styles.durationRow}>
+                      <Ionicons name="time-outline" size={14} color={ui.muted} />
+                      <Text style={type.caption}>{h.estimated_duration} min</Text>
+                    </View>
+                  </View>
+                  <View style={styles.serviceRight}>
+                    <Text style={[styles.servicePrice, active && { color: ui.primary }]}>
+                      {formatPrice(h.estimated_duration * PRICE_PER_MIN)}
+                    </Text>
+                    <Ionicons
+                      name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={22}
+                      color={active ? ui.primary : ui.border}
+                    />
+                  </View>
+                </Card>
+              );
+            })}
+          </View>
+        )}
 
         {/* Date et heure */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Date et heure</Text>
-          <TouchableOpacity style={styles.dateRow} onPress={() => setShowDatePicker(true)}>
-            <Ionicons name="calendar-outline" size={20} color="#6C63FF" />
-            <Text style={styles.dateText}>{formatDate(scheduledTime)}</Text>
-            <Ionicons name="chevron-forward" size={18} color="#999" />
-          </TouchableOpacity>
-        </View>
+        <SectionTitle title="Date et heure" />
+        <TouchableOpacity style={styles.dateRow} onPress={() => setShowDatePicker(true)} activeOpacity={0.8}>
+          <Ionicons name="calendar-outline" size={20} color={ui.ink} />
+          <Text style={styles.dateText}>{formatDate(scheduledTime)}</Text>
+          <Ionicons name="chevron-forward" size={20} color={ui.muted} />
+        </TouchableOpacity>
 
         {/* Récapitulatif */}
         {selectedHairstyle && (
-          <View style={styles.summaryCard}>
-            <Text style={styles.summaryTitle}>Récapitulatif</Text>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Coiffeur</Text>
-              <Text style={styles.summaryValue}>{hairdresserName}</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Service</Text>
-              <Text style={styles.summaryValue}>{selectedHairstyle.name}</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Type</Text>
-              <Text style={styles.summaryValue}>{serviceType === 'home' ? 'À domicile' : 'En salon'}</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Durée estimée</Text>
-              <Text style={styles.summaryValue}>{selectedHairstyle.estimated_duration} min</Text>
-            </View>
-            <View style={[styles.summaryRow, styles.summaryRowBorder]}>
-              <Text style={styles.summaryLabel}>Prix prestation</Text>
-              <Text style={styles.summaryValue}>{estimatedPrice.toLocaleString()} FCFA</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Frais de service</Text>
-              <Text style={styles.summaryValue}>{SERVICE_FEE.toLocaleString()} FCFA</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabelTotal}>Total</Text>
-              <Text style={styles.summaryTotal}>
-                {(estimatedPrice + SERVICE_FEE).toLocaleString()} FCFA
-              </Text>
-            </View>
-          </View>
+          <>
+            <SectionTitle title="Récapitulatif" />
+            <Card>
+              <SummaryRow label="Coiffeur" value={hairdresserName} />
+              <SummaryRow label="Prestation" value={selectedHairstyle.name} />
+              <SummaryRow label="Lieu" value={serviceType === 'home' ? 'À domicile' : 'En salon'} />
+              <SummaryRow label="Durée estimée" value={`${selectedHairstyle.estimated_duration} min`} />
+              <View style={styles.summarySep} />
+              <SummaryRow label="Prix de la prestation" value={formatPrice(estimatedPrice)} />
+              <SummaryRow label="Frais de service" value={formatPrice(SERVICE_FEE)} />
+              <View style={[styles.summaryRow, { marginBottom: 0, marginTop: 4 }]}>
+                <Text style={type.headline}>Total</Text>
+                <Text style={styles.summaryTotal}>{formatPrice(estimatedPrice + SERVICE_FEE)}</Text>
+              </View>
+            </Card>
+          </>
         )}
       </ScrollView>
 
-      <View style={styles.footer}>
-        <TouchableOpacity
-          style={[styles.submitBtn, (!selectedHairstyle || submitting) && styles.submitBtnDisabled]}
+      <SafeAreaView edges={['bottom']} style={styles.footer}>
+        <Button
+          label="Confirmer la réservation"
           onPress={handleSubmit}
-          disabled={!selectedHairstyle || submitting}
-        >
-          {submitting ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.submitBtnText}>Confirmer la réservation</Text>
-          )}
-        </TouchableOpacity>
-      </View>
+          loading={submitting}
+          disabled={!selectedHairstyle}
+        />
+      </SafeAreaView>
 
       {showDatePicker && (
         <DateTimePicker
@@ -334,185 +306,98 @@ export default function HairdresserBookingScreen() {
         />
       )}
 
-      {/* Modal succès */}
+      {/* Confirmation */}
       <Modal visible={showSuccess} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.successModal}>
             <View style={styles.successIcon}>
-              <Ionicons name="checkmark-circle" size={64} color="#4CAF50" />
+              <Ionicons name="checkmark" size={40} color={ui.success} />
             </View>
-            <Text style={styles.successTitle}>Réservation envoyée !</Text>
-            <Text style={styles.successText}>
-              Votre demande a été envoyée à {hairdresserName}. Vous serez notifié(e) dès qu'il l'accepte.
+            <Text style={[type.title, { textAlign: 'center' }]}>Demande envoyée</Text>
+            <Text style={[type.secondary, styles.successText]}>
+              Votre demande a été envoyée à {hairdresserName}. Vous serez prévenu dès qu’elle sera confirmée.
             </Text>
-            <TouchableOpacity
-              style={styles.successBtn}
+            <Button
+              label="Voir mes rendez-vous"
               onPress={() => {
                 setShowSuccess(false);
                 navigation.navigate('Bookings');
               }}
-            >
-              <Text style={styles.successBtnText}>Voir mes réservations</Text>
-            </TouchableOpacity>
+              style={{ alignSelf: 'stretch' }}
+            />
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
+const SummaryRow = ({ label, value }: { label: string; value: string }) => (
+  <View style={styles.summaryRow}>
+    <Text style={type.secondary}>{label}</Text>
+    <Text style={styles.summaryValue} numberOfLines={1}>{value}</Text>
+  </View>
+);
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6fa' },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { marginTop: 16, fontSize: 16, color: '#666' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  backBtn: { padding: 4 },
-  headerCenter: { flex: 1, alignItems: 'center' },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: '#333' },
-  headerSub: { fontSize: 13, color: '#6C63FF', marginTop: 2 },
-  scroll: { flex: 1 },
-  scrollContent: { padding: 16, paddingBottom: 100 },
-  section: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#333', marginBottom: 14 },
-  serviceTypeRow: { flexDirection: 'row', gap: 12 },
-  typeBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#6C63FF',
-    backgroundColor: '#fff',
-  },
-  typeBtnActive: { backgroundColor: '#6C63FF' },
-  typeBtnText: { fontSize: 15, fontWeight: '600', color: '#6C63FF' },
-  typeBtnTextActive: { color: '#fff' },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    backgroundColor: '#f9f9f9',
-  },
-  inputIcon: { marginRight: 8 },
-  input: { flex: 1, height: 48, fontSize: 15, color: '#333' },
-  serviceCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#eee',
-    backgroundColor: '#f9f9f9',
-    marginBottom: 10,
-  },
-  serviceCardActive: { borderColor: '#6C63FF', backgroundColor: '#f0eeff' },
-  serviceInfo: { flex: 1 },
-  serviceName: { fontSize: 15, fontWeight: '600', color: '#333', marginBottom: 4 },
-  serviceNameActive: { color: '#6C63FF' },
-  serviceCategory: { fontSize: 13, color: '#888', marginBottom: 4 },
-  serviceDuration: { fontSize: 12, color: '#999' },
-  serviceRight: { alignItems: 'flex-end', gap: 6 },
-  servicePrice: { fontSize: 14, fontWeight: '700', color: '#333' },
-  servicePriceActive: { color: '#6C63FF' },
-  emptyText: { color: '#999', textAlign: 'center', fontSize: 15 },
+  subtitle: { textAlign: 'center', marginTop: -8, marginBottom: 4, paddingHorizontal: 60 },
+  scrollContent: { paddingHorizontal: 20, paddingBottom: 32 },
+
+  typeRow: { flexDirection: 'row', gap: 10 },
+
+  serviceCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  serviceCardActive: { borderColor: ui.primary, backgroundColor: ui.primarySoft },
+  durationRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
+  serviceRight: { alignItems: 'flex-end', gap: 8 },
+  servicePrice: { fontSize: 15, fontWeight: '700', color: ui.ink },
+
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    backgroundColor: '#f9f9f9',
+    gap: 12,
+    height: 56,
+    paddingHorizontal: 20,
+    borderRadius: radius.pill,
+    backgroundColor: ui.surface,
   },
-  dateText: { flex: 1, fontSize: 15, color: '#333' },
-  summaryCard: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  summaryTitle: { fontSize: 16, fontWeight: '700', color: '#333', marginBottom: 14 },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
-  summaryRowBorder: { borderTopWidth: 1, borderTopColor: '#eee', paddingTop: 10, marginTop: 4 },
-  summaryLabel: { fontSize: 14, color: '#666' },
-  summaryValue: { fontSize: 14, color: '#333', fontWeight: '600' },
-  summaryLabelTotal: { fontSize: 15, color: '#333', fontWeight: '700' },
-  summaryTotal: { fontSize: 17, color: '#6C63FF', fontWeight: '800' },
+  dateText: { flex: 1, fontSize: 16, color: ui.ink, textTransform: 'capitalize' },
+
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 10 },
+  summaryValue: { flexShrink: 1, fontSize: 14, fontWeight: '600', color: ui.ink, textAlign: 'right' },
+  summarySep: { height: 1, backgroundColor: ui.border, marginVertical: 6 },
+  summaryTotal: { fontSize: 18, fontWeight: '800', color: ui.primary },
+
   footer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: 16,
-    backgroundColor: '#fff',
+    backgroundColor: ui.white,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 8,
     borderTopWidth: 1,
-    borderTopColor: '#eee',
+    borderTopColor: ui.border,
   },
-  submitBtn: {
-    backgroundColor: '#6C63FF',
-    borderRadius: 14,
-    paddingVertical: 16,
-    alignItems: 'center',
-    shadowColor: '#6C63FF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  submitBtnDisabled: { backgroundColor: '#c5c2f5', shadowOpacity: 0 },
-  submitBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(31,29,43,0.5)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   successModal: {
-    backgroundColor: '#fff',
-    borderRadius: 24,
-    padding: 32,
+    backgroundColor: ui.white,
+    borderRadius: radius.lg,
+    padding: 28,
     alignItems: 'center',
     width: '100%',
   },
-  successIcon: { marginBottom: 16 },
-  successTitle: { fontSize: 22, fontWeight: '800', color: '#333', marginBottom: 12 },
-  successText: { fontSize: 15, color: '#666', textAlign: 'center', lineHeight: 22, marginBottom: 24 },
-  successBtn: {
-    backgroundColor: '#6C63FF',
-    borderRadius: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 32,
+  successIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: ui.successSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
   },
-  successBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  successText: { textAlign: 'center', marginTop: 10, marginBottom: 24 },
 });

@@ -5,11 +5,11 @@ import {
     StyleSheet,
     ScrollView,
     TouchableOpacity,
-    ActivityIndicator,
     Linking,
     Platform,
-    Dimensions
+    Dimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppImage } from '../components/AppImage';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -17,6 +17,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import MapView, { Marker } from 'react-native-maps';
 import { API_URL } from '../config/constants';
 import { FavoriteButton } from '../components/FavoriteButton';
+import { ui, radius, type } from '../theme/ui';
+import { Screen, ScreenHeader, Button, Card, SectionTitle, EmptyState, Loading } from '../components/kit';
 
 const getWorkingImageUrl = (originalUrl: string): string => {
     if (originalUrl.startsWith('http://') || originalUrl.startsWith('https://')) {
@@ -64,6 +66,7 @@ const { width } = Dimensions.get('window');
 const SalonDetailScreen = () => {
     const navigation = useNavigation<SalonDetailScreenNavigationProp>();
     const route = useRoute<SalonDetailScreenRouteProp>();
+    const insets = useSafeAreaInsets();
 
     React.useLayoutEffect(() => {
         navigation.setOptions({ headerShown: false });
@@ -77,7 +80,7 @@ const SalonDetailScreen = () => {
 
     const fetchSalonDetails = useCallback(async () => {
         if (!salonId) {
-            setError('Aucun identifiant de salon fourni');
+            setError('Ce salon est introuvable.');
             setLoading(false);
             return;
         }
@@ -105,15 +108,17 @@ const SalonDetailScreen = () => {
                 if (salonData.latitude) salonData.latitude = parseFloat(salonData.latitude);
                 if (salonData.longitude) salonData.longitude = parseFloat(salonData.longitude);
                 if (isNaN(salonData.latitude) || isNaN(salonData.longitude)) {
-                    salonData.latitude = 48.8566;
-                    salonData.longitude = 2.3522;
+                    // Pas de position connue : on affiche « Localisation non disponible »
+                    salonData.latitude = null;
+                    salonData.longitude = null;
                 }
                 setSalon(salonData);
             } else {
                 throw new Error(data.message || 'Données du salon non disponibles');
             }
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Une erreur est survenue');
+            console.warn('Chargement du salon impossible :', err instanceof Error ? err.message : err);
+            setError('Impossible de charger ce salon pour le moment.');
         } finally {
             setLoading(false);
         }
@@ -153,21 +158,26 @@ const SalonDetailScreen = () => {
 
     if (loading) {
         return (
-            <View style={styles.centered}>
-                <ActivityIndicator size="large" color="#6C63FF" />
-            </View>
+            <Screen>
+                <ScreenHeader title="Détails du salon" onBack={() => navigation.goBack()} />
+                <Loading full />
+            </Screen>
         );
     }
 
     if (error || !salon) {
         return (
-            <View style={styles.centered}>
-                <Ionicons name="alert-circle-outline" size={48} color="#ccc" />
-                <Text style={styles.errorText}>{error || 'Aucune donnée disponible'}</Text>
-                <TouchableOpacity style={styles.retryButton} onPress={handleRetry}>
-                    <Text style={styles.retryButtonText}>Réessayer</Text>
-                </TouchableOpacity>
-            </View>
+            <Screen>
+                <ScreenHeader title="Détails du salon" onBack={() => navigation.goBack()} />
+                <View style={styles.centered}>
+                    <EmptyState
+                        icon="alert-circle-outline"
+                        title={error || 'Aucune information disponible.'}
+                        action="Réessayer"
+                        onAction={handleRetry}
+                    />
+                </View>
+            </Screen>
         );
     }
 
@@ -176,17 +186,12 @@ const SalonDetailScreen = () => {
         || null;
 
     return (
-        <View style={styles.screen}>
-            {/* Header personnalisé */}
-            <View style={styles.header}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerBtn}>
-                    <Ionicons name="arrow-back" size={22} color="#333" />
-                </TouchableOpacity>
-                <Text style={styles.headerTitle} numberOfLines={1}>{salon.name}</Text>
-                <View style={styles.headerBtn}>
-                    <FavoriteButton itemId={salon.id} itemType="salon" size={22} />
-                </View>
-            </View>
+        <Screen>
+            <ScreenHeader
+                title={salon.name}
+                onBack={() => navigation.goBack()}
+                right={<FavoriteButton itemId={salon.id} itemType="salon" size={24} />}
+            />
 
             <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
                 {/* Photo principale */}
@@ -196,237 +201,175 @@ const SalonDetailScreen = () => {
                     </View>
                 )}
 
-                <View style={styles.body}>
-                    {/* Nom + adresse */}
-                    <Text style={styles.salonName}>{salon.name}</Text>
-                    <TouchableOpacity style={styles.addressRow} onPress={handleMapPress}>
-                        <Ionicons name="location-outline" size={18} color="#6C63FF" />
-                        <Text style={styles.addressText}>{salon.address}</Text>
-                        <Ionicons name="open-outline" size={14} color="#6C63FF" style={{ marginLeft: 4 }} />
-                    </TouchableOpacity>
+                {/* Nom + adresse */}
+                <Text style={styles.salonName}>{salon.name}</Text>
+                <TouchableOpacity style={styles.addressRow} onPress={handleMapPress} activeOpacity={0.7}>
+                    <Ionicons name="location-outline" size={20} color={ui.primary} />
+                    <Text style={styles.addressText}>{salon.address}</Text>
+                    <Ionicons name="open-outline" size={16} color={ui.primary} />
+                </TouchableOpacity>
 
-                    {/* Description */}
-                    {salon.description ? (
-                        <View style={styles.section}>
-                            <Text style={styles.sectionTitle}>À propos</Text>
-                            <Text style={styles.descriptionText}>{salon.description}</Text>
-                        </View>
-                    ) : null}
+                {/* Description */}
+                {salon.description ? (
+                    <>
+                        <SectionTitle title="À propos" />
+                        <Text style={styles.descriptionText}>{salon.description}</Text>
+                    </>
+                ) : null}
 
-                    {/* Coiffeur */}
-                    {salon.hairdresser && (
-                        <View style={styles.section}>
-                            <Text style={styles.sectionTitle}>Votre coiffeur</Text>
-                            <View style={styles.hairdresserCard}>
-                                <View style={styles.hairdresserAvatar}>
-                                    {salon.hairdresser.profile_photo ? (
-                                        <AppImage
-                                            uri={getWorkingImageUrl(salon.hairdresser.profile_photo)}
-                                            style={styles.avatarImg}
-                                        />
-                                    ) : (
-                                        <Ionicons name="person" size={28} color="#6C63FF" />
-                                    )}
-                                </View>
-                                <View style={styles.hairdresserInfo}>
-                                    {hairdresserName ? (
-                                        <Text style={styles.hairdresserName}>{hairdresserName}</Text>
-                                    ) : null}
-                                    {salon.hairdresser.email ? (
-                                        <Text style={styles.hairdresserSub}>{salon.hairdresser.email}</Text>
-                                    ) : null}
-                                </View>
-                                {salon.hairdresser.phone ? (
-                                    <TouchableOpacity
-                                        style={styles.phoneBtn}
-                                        onPress={() => handlePhonePress(salon.hairdresser?.phone)}
-                                    >
-                                        <Ionicons name="call" size={18} color="#fff" />
-                                    </TouchableOpacity>
+                {/* Coiffeur */}
+                {salon.hairdresser && (
+                    <>
+                        <SectionTitle title="Votre coiffeur" />
+                        <Card style={styles.hairdresserCard}>
+                            <View style={styles.hairdresserAvatar}>
+                                {salon.hairdresser.profile_photo ? (
+                                    <AppImage
+                                        uri={getWorkingImageUrl(salon.hairdresser.profile_photo)}
+                                        style={styles.avatarImg}
+                                    />
+                                ) : (
+                                    <Ionicons name="person" size={26} color={ui.primary} />
+                                )}
+                            </View>
+                            <View style={styles.hairdresserInfo}>
+                                {hairdresserName ? (
+                                    <Text style={type.headline} numberOfLines={1}>{hairdresserName}</Text>
+                                ) : null}
+                                {salon.hairdresser.email ? (
+                                    <Text style={styles.hairdresserSub} numberOfLines={1}>{salon.hairdresser.email}</Text>
                                 ) : null}
                             </View>
-                        </View>
-                    )}
-
-                    {/* Galerie */}
-                    {salon.photos && salon.photos.length > 1 && (
-                        <View style={styles.section}>
-                            <Text style={styles.sectionTitle}>Photos</Text>
-                            <ScrollView
-                                horizontal
-                                showsHorizontalScrollIndicator={false}
-                                contentContainerStyle={styles.galleryScroll}
-                            >
-                                {salon.photos.map((photo, index) => {
-                                    if (!photo || typeof photo !== 'string') return null;
-                                    return (
-                                        <View key={index} style={styles.galleryItem}>
-                                            <AppImage uri={getWorkingImageUrl(photo)} style={styles.galleryPhoto} />
-                                        </View>
-                                    );
-                                })}
-                            </ScrollView>
-                        </View>
-                    )}
-
-                    {/* Carte */}
-                    <View style={styles.section}>
-                        <Text style={styles.sectionTitle}>Localisation</Text>
-                        <TouchableOpacity style={styles.mapWrapper} onPress={handleMapPress} activeOpacity={0.9}>
-                            {salon.latitude && salon.longitude ? (
-                                <MapView
-                                    style={styles.map}
-                                    initialRegion={{
-                                        latitude: Number(salon.latitude) || 48.8566,
-                                        longitude: Number(salon.longitude) || 2.3522,
-                                        latitudeDelta: 0.01,
-                                        longitudeDelta: 0.01,
-                                    }}
-                                    scrollEnabled={false}
-                                    zoomEnabled={false}
+                            {salon.hairdresser.phone ? (
+                                <TouchableOpacity
+                                    style={styles.phoneBtn}
+                                    onPress={() => handlePhonePress(salon.hairdresser?.phone)}
+                                    activeOpacity={0.85}
                                 >
-                                    <Marker
-                                        coordinate={{
-                                            latitude: Number(salon.latitude) || 48.8566,
-                                            longitude: Number(salon.longitude) || 2.3522,
-                                        }}
-                                        title={salon.name}
-                                        description={salon.address}
-                                    />
-                                </MapView>
-                            ) : (
-                                <View style={styles.mapPlaceholder}>
-                                    <Ionicons name="location-outline" size={36} color="#ccc" />
-                                    <Text style={styles.mapPlaceholderText}>Localisation non disponible</Text>
-                                </View>
-                            )}
-                            <View style={styles.mapOverlay}>
-                                <Ionicons name="open-outline" size={14} color="#fff" />
-                                <Text style={styles.mapOverlayText}>Ouvrir dans Maps</Text>
-                            </View>
-                        </TouchableOpacity>
-                    </View>
+                                    <Ionicons name="call" size={20} color={ui.white} />
+                                </TouchableOpacity>
+                            ) : null}
+                        </Card>
+                    </>
+                )}
 
-                    {/* Espace pour le bouton flottant */}
-                    <View style={{ height: 80 }} />
-                </View>
+                {/* Galerie */}
+                {salon.photos && salon.photos.length > 1 && (
+                    <>
+                        <SectionTitle title="Photos" />
+                        <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            style={styles.gallery}
+                            contentContainerStyle={styles.galleryScroll}
+                        >
+                            {salon.photos.map((photo, index) => {
+                                if (!photo || typeof photo !== 'string') return null;
+                                return (
+                                    <View key={index} style={styles.galleryItem}>
+                                        <AppImage uri={getWorkingImageUrl(photo)} style={styles.galleryPhoto} />
+                                    </View>
+                                );
+                            })}
+                        </ScrollView>
+                    </>
+                )}
+
+                {/* Carte */}
+                <SectionTitle title="Localisation" />
+                <TouchableOpacity style={styles.mapWrapper} onPress={handleMapPress} activeOpacity={0.9}>
+                    {salon.latitude && salon.longitude ? (
+                        <MapView
+                            style={styles.map}
+                            initialRegion={{
+                                latitude: Number(salon.latitude),
+                                longitude: Number(salon.longitude),
+                                latitudeDelta: 0.01,
+                                longitudeDelta: 0.01,
+                            }}
+                            scrollEnabled={false}
+                            zoomEnabled={false}
+                        >
+                            <Marker
+                                coordinate={{
+                                    latitude: Number(salon.latitude),
+                                    longitude: Number(salon.longitude),
+                                }}
+                                title={salon.name}
+                                description={salon.address}
+                                pinColor={ui.primary}
+                            />
+                        </MapView>
+                    ) : (
+                        <View style={styles.mapPlaceholder}>
+                            <Ionicons name="location-outline" size={32} color={ui.muted} />
+                            <Text style={styles.mapPlaceholderText}>Localisation non disponible</Text>
+                        </View>
+                    )}
+                    <View style={styles.mapOverlay}>
+                        <Ionicons name="open-outline" size={14} color={ui.ink} />
+                        <Text style={styles.mapOverlayText}>Ouvrir la carte</Text>
+                    </View>
+                </TouchableOpacity>
             </ScrollView>
 
             {/* Bouton de réservation */}
-            <View style={styles.bookingBar}>
-                <TouchableOpacity style={styles.bookingButton} onPress={handleBookPress} activeOpacity={0.85}>
-                    <Ionicons name="calendar-outline" size={20} color="#fff" />
-                    <Text style={styles.bookingButtonText}>Réserver un rendez-vous</Text>
-                </TouchableOpacity>
+            <View style={[styles.bookingBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+                <Button label="Réserver" icon="calendar-outline" onPress={handleBookPress} />
             </View>
-        </View>
+        </Screen>
     );
 };
 
 const styles = StyleSheet.create({
-    screen: {
-        flex: 1,
-        backgroundColor: '#fff',
-    },
     centered: {
         flex: 1,
         justifyContent: 'center',
-        alignItems: 'center',
-        padding: 24,
-        backgroundColor: '#fff',
+        paddingHorizontal: 20,
     },
-    // Header
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingTop: Platform.OS === 'ios' ? 68 : 24,
-        paddingBottom: 12,
-        paddingHorizontal: 16,
-        backgroundColor: '#fff',
-        borderBottomWidth: 1,
-        borderBottomColor: '#f0f0f0',
-    },
-    headerBtn: {
-        width: 40,
-        height: 40,
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderRadius: 20,
-        backgroundColor: '#f5f5f5',
-    },
-    headerTitle: {
-        flex: 1,
-        textAlign: 'center',
-        fontSize: 17,
-        fontWeight: '700',
-        color: '#222',
-        marginHorizontal: 8,
-    },
-    // Scroll
     scroll: { flex: 1 },
-    scrollContent: { paddingBottom: 16 },
+    scrollContent: { paddingHorizontal: 20, paddingBottom: 32 },
     // Photo principale
     mainPhotoContainer: {
         width: '100%',
-        height: 260,
-        backgroundColor: '#f0f0f0',
+        height: 240,
+        borderRadius: radius.lg,
+        overflow: 'hidden',
+        backgroundColor: ui.surface,
+        marginTop: 4,
     },
     mainPhoto: {
         width: '100%',
         height: '100%',
     },
-    // Body
-    body: { padding: 16 },
     salonName: {
-        fontSize: 26,
-        fontWeight: '800',
-        color: '#1a1a1a',
+        ...type.display,
+        marginTop: 20,
         marginBottom: 8,
-        marginTop: 4,
     },
     addressRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: 4,
+        gap: 6,
     },
     addressText: {
+        ...type.secondary,
         flex: 1,
-        marginLeft: 6,
-        color: '#555',
-        fontSize: 14,
-        lineHeight: 20,
-    },
-    // Sections
-    section: {
-        marginTop: 24,
-    },
-    sectionTitle: {
-        fontSize: 16,
-        fontWeight: '700',
-        color: '#1a1a1a',
-        marginBottom: 12,
     },
     descriptionText: {
-        fontSize: 14,
-        color: '#555',
-        lineHeight: 22,
+        ...type.body,
+        color: ui.muted,
     },
     // Coiffeur
     hairdresserCard: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#f8f8ff',
-        borderRadius: 12,
-        padding: 14,
-        borderWidth: 1,
-        borderColor: '#ebe9ff',
     },
     hairdresserAvatar: {
         width: 52,
         height: 52,
         borderRadius: 26,
-        backgroundColor: '#ebe9ff',
+        backgroundColor: ui.primarySoft,
         justifyContent: 'center',
         alignItems: 'center',
         overflow: 'hidden',
@@ -436,114 +379,66 @@ const styles = StyleSheet.create({
         flex: 1,
         marginLeft: 12,
     },
-    hairdresserName: {
-        fontSize: 15,
-        fontWeight: '700',
-        color: '#222',
-    },
     hairdresserSub: {
-        fontSize: 12,
-        color: '#888',
+        ...type.secondary,
         marginTop: 2,
     },
     phoneBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        backgroundColor: '#6C63FF',
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        backgroundColor: ui.primary,
         justifyContent: 'center',
         alignItems: 'center',
         marginLeft: 8,
     },
     // Galerie
-    galleryScroll: { paddingRight: 16 },
+    gallery: { marginHorizontal: -20 },
+    galleryScroll: { paddingHorizontal: 20, gap: 10 },
     galleryItem: {
-        marginRight: 10,
-        borderRadius: 10,
+        borderRadius: radius.md,
         overflow: 'hidden',
         width: width * 0.55,
         height: 140,
-        backgroundColor: '#f0f0f0',
+        backgroundColor: ui.surface,
     },
     galleryPhoto: { width: '100%', height: '100%' },
     // Carte
     mapWrapper: {
         height: 190,
-        borderRadius: 12,
+        borderRadius: radius.lg,
         overflow: 'hidden',
         borderWidth: 1,
-        borderColor: '#eee',
+        borderColor: ui.border,
     },
     map: { flex: 1 },
     mapPlaceholder: {
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: '#f5f5f5',
+        backgroundColor: ui.surface,
     },
-    mapPlaceholderText: { color: '#999', marginTop: 8, fontSize: 13 },
+    mapPlaceholderText: { ...type.secondary, marginTop: 8 },
     mapOverlay: {
         position: 'absolute',
         bottom: 10,
         right: 10,
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: 'rgba(0,0,0,0.45)',
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 20,
+        backgroundColor: ui.white,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: radius.pill,
         gap: 4,
     },
-    mapOverlayText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+    mapOverlayText: { color: ui.ink, fontSize: 12, fontWeight: '700' },
     // Bouton réservation
     bookingBar: {
-        position: 'absolute',
-        bottom: 0,
-        left: 0,
-        right: 0,
-        padding: 16,
-        paddingBottom: Platform.OS === 'ios' ? 32 : 16,
-        backgroundColor: '#fff',
+        paddingHorizontal: 20,
+        paddingTop: 12,
+        backgroundColor: ui.white,
         borderTopWidth: 1,
-        borderTopColor: '#f0f0f0',
-    },
-    bookingButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#6C63FF',
-        paddingVertical: 15,
-        borderRadius: 14,
-        gap: 8,
-        shadowColor: '#6C63FF',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.35,
-        shadowRadius: 10,
-        elevation: 6,
-    },
-    bookingButtonText: {
-        color: '#fff',
-        fontSize: 16,
-        fontWeight: '700',
-    },
-    // États
-    errorText: {
-        color: '#888',
-        textAlign: 'center',
-        marginTop: 12,
-        marginBottom: 20,
-        fontSize: 14,
-    },
-    retryButton: {
-        backgroundColor: '#6C63FF',
-        paddingHorizontal: 24,
-        paddingVertical: 12,
-        borderRadius: 10,
-    },
-    retryButtonText: {
-        color: '#fff',
-        fontWeight: '700',
-        fontSize: 15,
+        borderTopColor: ui.border,
     },
 });
 

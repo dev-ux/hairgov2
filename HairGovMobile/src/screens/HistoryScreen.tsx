@@ -1,20 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  TouchableOpacity,
-  ActivityIndicator,
-  RefreshControl
-} from 'react-native';
+import { View, Text, StyleSheet, FlatList, RefreshControl } from 'react-native';
 import { AppImage } from '../components/AppImage';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
-import { useTheme } from '../contexts/ThemeContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ui, type } from '../theme/ui';
+import { Screen, ScreenHeader, Card, Badge, BOOKING_STATUS, Loading, ErrorBox, EmptyState } from '../components/kit';
 
 // Constants
 const API_BASE_URL = 'https://hairgov2.onrender.com';
@@ -52,7 +45,6 @@ interface Booking {
 
 export const HistoryScreen = () => {
   const navigation = useNavigation<HistoryScreenNavigationProp>();
-  const { colors } = useTheme();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -67,9 +59,9 @@ export const HistoryScreen = () => {
       setError(null);
       
       // Récupérer le token depuis AsyncStorage
-      const token = await AsyncStorage.getItem('token');
+      const token = await AsyncStorage.getItem('userToken');
       if (!token) {
-        setError('Token non trouvé');
+        setError('Connectez-vous pour voir votre historique.');
         return;
       }
 
@@ -85,11 +77,11 @@ export const HistoryScreen = () => {
       if (data.success) {
         setBookings(data.data.bookings || []);
       } else {
-        setError(data.error?.message || 'Erreur lors du chargement');
+        setError(data.error?.message || 'Impossible de charger l’historique.');
       }
     } catch (err) {
       console.error('Error loading history:', err);
-      setError('Erreur de connexion');
+      setError('Erreur de connexion. Vérifiez votre réseau.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -99,28 +91,6 @@ export const HistoryScreen = () => {
   const onRefresh = () => {
     setRefreshing(true);
     loadHistory();
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return '#4CAF50';
-      case 'cancelled':
-        return '#F44336';
-      default:
-        return '#666';
-    }
-  };
-
-  const getStatusText = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return 'Terminée';
-      case 'cancelled':
-        return 'Annulée';
-      default:
-        return status;
-    }
   };
 
   const formatDate = (dateString: string) => {
@@ -134,99 +104,52 @@ export const HistoryScreen = () => {
     });
   };
 
-  const renderBookingItem = ({ item }: { item: Booking }) => (
-    <TouchableOpacity style={[styles.bookingItem, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-      <View style={styles.bookingHeader}>
-        <View style={styles.hairdresserInfo}>
+  const renderBookingItem = ({ item }: { item: Booking }) => {
+    const status = BOOKING_STATUS[item.status] ?? { label: item.status, tone: 'neutral' as const };
+    return (
+      <Card style={styles.bookingItem}>
+        <View style={styles.bookingHeader}>
           <AppImage uri={item.hairdresser.user.profile_photo} style={styles.hairdresserAvatar} />
-          <View style={styles.hairdresserDetails}>
-            <Text style={[styles.hairdresserName, { color: colors.text }]}>
-              {item.hairdresser.user.full_name}
-            </Text>
-            <Text style={[styles.hairstyleName, { color: colors.textSecondary }]}>
-              {item.hairstyle.name}
-            </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={type.headline} numberOfLines={1}>{item.hairdresser.user.full_name}</Text>
+            <Text style={type.secondary} numberOfLines={1}>{item.hairstyle.name}</Text>
+          </View>
+          <Badge label={status.label} tone={status.tone} />
+        </View>
+
+        <View style={styles.separator} />
+
+        <View style={styles.bookingDetails}>
+          <View style={styles.detailRow}>
+            <Ionicons name="calendar-outline" size={18} color={ui.muted} />
+            <Text style={styles.detailText}>{formatDate(item.scheduled_time)}</Text>
+          </View>
+          <View style={styles.detailRow}>
+            <Ionicons name="location-outline" size={18} color={ui.muted} />
+            <Text style={styles.detailText} numberOfLines={1}>{item.location_address}</Text>
+          </View>
+          <View style={styles.detailRow}>
+            <Ionicons name="time-outline" size={18} color={ui.muted} />
+            <Text style={styles.detailText}>{item.hairstyle.estimated_duration} min</Text>
+          </View>
+          <View style={styles.detailRow}>
+            <Ionicons name="card-outline" size={18} color={ui.muted} />
+            <Text style={[styles.detailText, styles.price]}>{item.client_price || item.service_fee} €</Text>
           </View>
         </View>
-        <View style={styles.statusContainer}>
-          <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>
-            {getStatusText(item.status)}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.bookingDetails}>
-        <View style={styles.detailRow}>
-          <Ionicons name="calendar-outline" size={16} color={colors.textSecondary} />
-          <Text style={[styles.detailText, { color: colors.textSecondary }]}>
-            {formatDate(item.scheduled_time)}
-          </Text>
-        </View>
-        
-        <View style={styles.detailRow}>
-          <Ionicons name="location-outline" size={16} color={colors.textSecondary} />
-          <Text style={[styles.detailText, { color: colors.textSecondary }]} numberOfLines={1}>
-            {item.location_address}
-          </Text>
-        </View>
-
-        <View style={styles.detailRow}>
-          <Ionicons name="time-outline" size={16} color={colors.textSecondary} />
-          <Text style={[styles.detailText, { color: colors.textSecondary }]}>
-            {item.hairstyle.estimated_duration} min
-          </Text>
-        </View>
-
-        <View style={styles.detailRow}>
-          <Ionicons name="card-outline" size={16} color={colors.textSecondary} />
-          <Text style={[styles.detailText, { color: colors.textSecondary }]}>
-            {item.client_price || item.service_fee} €
-          </Text>
-        </View>
-      </View>
-    </TouchableOpacity>
-  );
-
-  if (loading) {
-    return (
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-          <TouchableOpacity onPress={() => navigation.goBack()}>
-            <Ionicons name="arrow-back" size={24} color={colors.text} />
-          </TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>Historique</Text>
-          <View style={{ width: 24 }} />
-        </View>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-            Chargement de l'historique...
-          </Text>
-        </View>
-      </View>
+      </Card>
     );
-  }
+  };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: colors.text }]}>Historique</Text>
-        <View style={{ width: 24 }} />
-      </View>
+    <Screen>
+      <ScreenHeader title="Historique" onBack={() => navigation.goBack()} />
 
-      {error ? (
-        <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle-outline" size={48} color="#F44336" />
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity 
-            style={[styles.retryButton, { backgroundColor: colors.primary }]} 
-            onPress={loadHistory}
-          >
-            <Text style={styles.retryButtonText}>Réessayer</Text>
-          </TouchableOpacity>
+      {loading ? (
+        <Loading full />
+      ) : error ? (
+        <View style={styles.listContainer}>
+          <ErrorBox message={error} onRetry={loadHistory} />
         </View>
       ) : (
         <FlatList
@@ -239,153 +162,62 @@ export const HistoryScreen = () => {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor={colors.primary}
-              colors={[colors.primary]}
+              tintColor={ui.primary}
+              colors={[ui.primary]}
             />
           }
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name="time-outline" size={48} color={colors.textSecondary} />
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                Aucun historique disponible
-              </Text>
-              <Text style={[styles.emptySubText, { color: colors.textSecondary }]}>
-                Vos réservations terminées apparaîtront ici
-              </Text>
-            </View>
+            <EmptyState
+              icon="time-outline"
+              title="Aucun historique pour le moment"
+              text="Vos réservations terminées apparaîtront ici."
+            />
           }
         />
       )}
-    </View>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-    borderBottomWidth: 1,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 16,
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  errorText: {
-    fontSize: 16,
-    marginTop: 10,
-    textAlign: 'center',
-    color: '#F44336',
-  },
-  retryButton: {
-    marginTop: 20,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  retryButtonText: {
-    color: 'white',
-    fontWeight: '600',
-  },
   listContainer: {
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 32,
   },
   bookingItem: {
-    padding: 15,
-    marginBottom: 15,
-    borderRadius: 12,
-    borderBottomWidth: 1,
+    marginBottom: 14,
   },
   bookingHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
-  },
-  hairdresserInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
+    gap: 12,
   },
   hairdresserAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    marginRight: 10,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: ui.surface,
   },
-  defaultAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 10,
-  },
-  hairdresserDetails: {
-    flex: 1,
-  },
-  hairdresserName: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  hairstyleName: {
-    fontSize: 14,
-    marginTop: 2,
-  },
-  statusContainer: {
-    alignItems: 'flex-end',
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '600',
-    textTransform: 'uppercase',
+  separator: {
+    height: 1,
+    backgroundColor: ui.border,
+    marginVertical: 14,
   },
   bookingDetails: {
-    gap: 8,
+    gap: 10,
   },
   detailRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
   },
   detailText: {
-    fontSize: 14,
-    marginLeft: 8,
     flex: 1,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 60,
-  },
-  emptyText: {
-    fontSize: 18,
-    fontWeight: '600',
-    marginTop: 10,
-  },
-  emptySubText: {
     fontSize: 14,
-    marginTop: 5,
-    textAlign: 'center',
+    color: ui.ink,
+  },
+  price: {
+    fontWeight: '700',
   },
 });

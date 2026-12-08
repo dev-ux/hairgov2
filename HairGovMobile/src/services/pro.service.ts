@@ -1,0 +1,122 @@
+import api from '../api';
+
+// Appels de l'espace coiffeur (pro). Réponses du backend : { success, data }.
+
+export type BookingStatus = 'pending' | 'accepted' | 'rejected' | 'in_progress' | 'completed' | 'cancelled';
+
+export interface ProBooking {
+  id: string;
+  client_name: string;
+  client_phone: string;
+  service_type: 'home' | 'salon';
+  client_price: number | string | null;
+  service_fee?: number | string | null;
+  status: BookingStatus;
+  location_address?: string | null;
+  estimated_duration?: number | null;
+  scheduled_time?: string | null;
+  created_at: string;
+  hairstyle?: { name: string } | null;
+}
+
+export interface HairdresserProfile {
+  id: string;
+  profession: string;
+  residential_address: string;
+  education_level?: string | null;
+  has_salon: boolean;
+  registration_status: 'pending' | 'approved' | 'rejected';
+  is_available: boolean;
+  balance: number | string;
+  average_rating: number | string | null;
+  total_jobs: number;
+  hairstyles?: { id: string; name: string }[];
+}
+
+export interface ProUser {
+  id: string;
+  full_name: string;
+  phone: string;
+  email?: string | null;
+  profile_photo?: string | null;
+  hairdresserProfile?: HairdresserProfile;
+}
+
+export interface ProStatistics {
+  overview: { total_bookings: number; completed_bookings: number; cancelled_bookings: number; pending_bookings: number; completion_rate: number | string };
+  financial: { current_balance: number | string; total_earnings: number | string; average_per_booking: number | string };
+  ratings: { average_rating: number | string | null; total_ratings: number };
+}
+
+export interface ProRating {
+  id: string;
+  rating: number;
+  comment?: string | null;
+  created_at: string;
+  client?: { full_name: string; profile_photo?: string | null } | null;
+  booking?: { hairstyle?: { name: string } | null } | null;
+}
+
+type Envelope<T> = { success: boolean; data: T; message?: string };
+
+export const proService = {
+  async me(): Promise<ProUser> {
+    const { data } = await api.get<Envelope<{ user: ProUser }>>('/auth/me');
+    return data.data.user;
+  },
+
+  async statistics(): Promise<ProStatistics> {
+    const { data } = await api.get<Envelope<ProStatistics>>('/hairdressers/statistics');
+    return data.data;
+  },
+
+  async ratings(limit = 10): Promise<{ ratings: ProRating[]; average_rating: number | string | null; total: number }> {
+    const { data } = await api.get<Envelope<{ ratings: ProRating[]; average_rating: number | string | null; pagination?: { total_items: number } }>>(
+      `/hairdressers/ratings?limit=${limit}`
+    );
+    return { ratings: data.data.ratings ?? [], average_rating: data.data.average_rating, total: data.data.pagination?.total_items ?? 0 };
+  },
+
+  async setAvailability(is_available: boolean, coords?: { latitude: number; longitude: number }) {
+    const { data } = await api.put<Envelope<{ is_available: boolean }>>('/hairdressers/availability', { is_available, ...coords });
+    return data.data.is_available;
+  },
+
+  async updateProfile(body: { full_name?: string; email?: string; profession: string; residential_address: string; education_level?: string | null }) {
+    const { data } = await api.put<Envelope<unknown>>('/hairdressers/profile', body);
+    return data;
+  },
+
+  async pending(): Promise<ProBooking[]> {
+    const { data } = await api.get<Envelope<{ bookings: ProBooking[] }>>('/bookings/hairdresser/pending');
+    return data?.data?.bookings ?? [];
+  },
+
+  /** Réservations filtrées par statut, ex. ['accepted', 'in_progress'] pour l'agenda */
+  async bookings(status?: BookingStatus[], limit = 100): Promise<ProBooking[]> {
+    const q = status?.length ? `&status=${status.join(',')}` : '';
+    const { data } = await api.get<Envelope<{ bookings: ProBooking[] }>>(`/bookings/hairdresser/history?limit=${limit}${q}`);
+    const list = data?.data?.bookings ?? [];
+    // Double filtrage : un backend sans le paramètre `status` renvoie tous les statuts
+    return status?.length ? list.filter((b) => status.includes(b.status)) : list;
+  },
+
+  accept: (id: string) => api.put(`/bookings/${id}/accept`),
+  reject: (id: string, reason = 'Indisponible') => api.put(`/bookings/${id}/reject`, { reason }),
+  start: (id: string) => api.put(`/bookings/${id}/start`),
+  complete: (id: string) => api.put(`/bookings/${id}/complete`),
+
+  deleteAccount: () => api.delete('/auth/account'),
+};
+
+export const toNumber = (v: unknown) => {
+  const n = typeof v === 'string' ? parseFloat(v) : typeof v === 'number' ? v : 0;
+  return Number.isFinite(n) ? n : 0;
+};
+
+export const formatFcfa = (v: unknown) => `${Math.round(toNumber(v)).toLocaleString('fr-FR')} FCFA`;
+
+/** Date du rendez-vous : heure prévue si connue, sinon date de la demande */
+export const bookingDate = (b: ProBooking) => new Date(b.scheduled_time || b.created_at);
+
+export const firstName = (fullName?: string | null) => (fullName || '').trim().split(/\s+/)[0] || '';

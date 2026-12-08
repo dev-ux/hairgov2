@@ -7,9 +7,11 @@ import {
   FlatList,
   StyleSheet,
   Modal,
-  Dimensions,
 } from 'react-native';
-import { searchCities, formatCityForSelect } from '../data/ivoryCoastCities';
+import { Ionicons } from '@expo/vector-icons';
+import { ui, radius, type } from '../theme/ui';
+import { EmptyState } from './kit';
+import { searchCities } from '../data/ivoryCoastCities';
 
 interface City {
   id: number;
@@ -34,13 +36,11 @@ interface AddressSelectorProps {
   placeholder?: string;
 }
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
-
 const AddressSelector: React.FC<AddressSelectorProps> = ({
   visible,
   onClose,
   onSelect,
-  placeholder = 'Rechercher une ville...',
+  placeholder = 'Rechercher une ville…',
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCity, setSelectedCity] = useState<City | null>(null);
@@ -60,18 +60,19 @@ const AddressSelector: React.FC<AddressSelectorProps> = ({
     <TouchableOpacity
       style={styles.cityItem}
       onPress={() => handleCitySelect(item)}
+      activeOpacity={0.7}
     >
-      <View>
-        <Text style={styles.cityName}>{item.name}</Text>
-        <Text style={styles.cityCoords}>
-          {item.latitude.toFixed(4)}, {item.longitude.toFixed(4)}
-        </Text>
-        {item.population > 0 && (
-          <Text style={styles.cityPopulation}>
-            Pop: {item.population.toLocaleString()}
-          </Text>
-        )}
+      <View style={styles.cityIcon}>
+        <Ionicons name="location-outline" size={20} color={ui.primary} />
       </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.cityName}>{item.name}</Text>
+        <Text style={styles.cityMeta}>
+          {item.latitude.toFixed(4)}, {item.longitude.toFixed(4)}
+          {item.population > 0 ? ` · ${item.population.toLocaleString('fr-FR')} habitants` : ''}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={20} color={ui.placeholder} />
     </TouchableOpacity>
   );
 
@@ -83,25 +84,29 @@ const AddressSelector: React.FC<AddressSelectorProps> = ({
       onRequestClose={onClose}
     >
       <View style={styles.container}>
-        {/* Header */}
+        {/* En-tête */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-            <Text style={styles.closeButtonText}>Annuler</Text>
+          <TouchableOpacity onPress={onClose} hitSlop={12} style={styles.headerBtn}>
+            <Ionicons name="close" size={26} color={ui.ink} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Sélectionner une ville</Text>
-          <View style={styles.placeholder} />
+          <Text style={styles.headerTitle}>Choisir une ville</Text>
+          <View style={styles.headerBtn} />
         </View>
 
         {/* Barre de recherche */}
         <View style={styles.searchContainer}>
-          <TextInput
-            style={styles.searchInput}
-            placeholder={placeholder}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            autoFocus
-            clearButtonMode="while-editing"
-          />
+          <View style={styles.searchInput}>
+            <Ionicons name="search" size={20} color={ui.muted} />
+            <TextInput
+              style={styles.searchText}
+              placeholder={placeholder}
+              placeholderTextColor={ui.placeholder}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              autoFocus
+              clearButtonMode="while-editing"
+            />
+          </View>
         </View>
 
         {/* Liste des villes */}
@@ -110,12 +115,16 @@ const AddressSelector: React.FC<AddressSelectorProps> = ({
           renderItem={renderCityItem}
           keyExtractor={(item) => item.id.toString()}
           style={styles.cityList}
+          contentContainerStyle={{ paddingBottom: 30 }}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>
-                {searchQuery ? 'Aucune ville trouvée' : 'Entrez un nom de ville'}
-              </Text>
+              <EmptyState
+                icon={searchQuery ? 'location-outline' : 'search'}
+                title={searchQuery ? 'Aucune ville trouvée' : 'Saisissez le nom d’une ville'}
+              />
             </View>
           }
         />
@@ -125,81 +134,48 @@ const AddressSelector: React.FC<AddressSelectorProps> = ({
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
+  container: { flex: 1, backgroundColor: ui.white },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 6,
+    minHeight: 56,
   },
-  closeButton: {
-    padding: 8,
-  },
-  closeButtonText: {
-    fontSize: 16,
-    color: '#007AFF',
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  placeholder: {
-    width: 60,
-  },
-  searchContainer: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-  },
+  headerBtn: { minWidth: 40, justifyContent: 'center' },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: ui.ink },
+  searchContainer: { paddingHorizontal: 20, paddingVertical: 10 },
   searchInput: {
-    height: 44,
-    backgroundColor: '#f5f5f5',
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    fontSize: 16,
-  },
-  cityList: {
-    flex: 1,
-  },
-  cityItem: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  cityName: {
-    fontSize: 16,
-    fontWeight: '500',
-    color: '#333',
-    marginBottom: 4,
-  },
-  cityCoords: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 2,
-  },
-  cityPopulation: {
-    fontSize: 12,
-    color: '#888',
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
+    height: 56,
+    borderRadius: radius.pill,
+    backgroundColor: ui.surface,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: 100,
+    gap: 10,
   },
-  emptyText: {
-    fontSize: 16,
-    color: '#666',
-    textAlign: 'center',
+  searchText: { flex: 1, fontSize: 16, color: ui.ink, height: '100%' },
+  cityList: { flex: 1 },
+  cityItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
   },
+  cityIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: ui.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cityName: { ...type.headline, marginBottom: 2 },
+  cityMeta: { ...type.secondary },
+  separator: { height: 1, backgroundColor: ui.border, marginLeft: 74, marginRight: 20 },
+  emptyContainer: { paddingHorizontal: 20, paddingTop: 40 },
 });
 
 export default AddressSelector;

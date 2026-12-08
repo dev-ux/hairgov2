@@ -3,17 +3,17 @@ import {
   StyleSheet,
   View,
   Text,
-  ActivityIndicator,
   TouchableOpacity,
   Dimensions,
 } from 'react-native';
 import { AppImage } from '../components/AppImage';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView, { Marker, Region, PROVIDER_DEFAULT } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { API_URL } from '../config/constants';
 import * as Location from 'expo-location';
+import { ui, radius, type } from '../theme/ui';
+import { Screen, ScreenHeader, Button, Badge, Loading } from '../components/kit';
 
 const { width, height } = Dimensions.get('window');
 const LATITUDE_DELTA = 0.3;
@@ -40,6 +40,7 @@ const DEFAULT_REGION: Region = {
 
 const MapScreen = ({ navigation }: any) => {
   const mapRef = useRef<MapView>(null);
+  const insets = useSafeAreaInsets();
   const [isLoading, setIsLoading] = useState(true);
   const [salons, setSalons] = useState<Salon[]>([]);
   const [_userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -55,7 +56,7 @@ const MapScreen = ({ navigation }: any) => {
     try {
       let { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        setLocationError('Permission de localisation refusée');
+        setLocationError('Localisation non autorisée : salons affichés sans distance.');
         fetchSalons();
         return;
       }
@@ -78,7 +79,7 @@ const MapScreen = ({ navigation }: any) => {
 
       fetchSalons(latitude, longitude);
     } catch (error) {
-      setLocationError('Impossible d\'obtenir votre position');
+      setLocationError('Impossible d’obtenir votre position.');
       fetchSalons();
     }
   };
@@ -173,216 +174,175 @@ const MapScreen = ({ navigation }: any) => {
 
   const formatDistance = (d?: number) => {
     if (d === undefined) return null;
-    return d < 1 ? `${Math.round(d * 1000)}m` : `${d.toFixed(1)}km`;
+    return d < 1 ? `${Math.round(d * 1000)} m` : `${d.toFixed(1)} km`;
   };
+
+  const backAction = navigation.canGoBack() ? () => navigation.goBack() : undefined;
+  const countLabel = `${salons.length} salon${salons.length > 1 ? 's' : ''}`;
 
   if (isLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#6C63FF" />
-        <Text style={styles.loadingText}>Chargement de la carte...</Text>
-      </View>
+      <Screen>
+        <ScreenHeader title="Carte des salons" onBack={backAction} />
+        <View style={styles.loadingContainer}>
+          <Loading />
+          <Text style={styles.loadingText}>Chargement de la carte…</Text>
+        </View>
+      </Screen>
     );
   }
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <SafeAreaView style={styles.headerSafe}>
-        <LinearGradient
-          colors={['#6C63FF', '#8B84FF']}
-          style={styles.header}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-        >
-          <View style={styles.headerContent}>
-            {navigation.canGoBack() && (
-              <TouchableOpacity style={styles.locateBtn} onPress={() => navigation.goBack()}>
-                <Ionicons name="arrow-back" size={22} color="#fff" />
-              </TouchableOpacity>
-            )}
-            <View style={{ flex: 1, marginHorizontal: 12 }}>
-              <Text style={styles.headerTitle}>Carte des Salons</Text>
-              <Text style={styles.headerSubtitle}>
-                {salons.length} salon{salons.length > 1 ? 's' : ''} autour de vous
-              </Text>
-            </View>
-            <TouchableOpacity style={styles.locateBtn} onPress={() => getCurrentLocation(true)}>
-              <Ionicons name="locate" size={22} color="#fff" />
-            </TouchableOpacity>
-          </View>
-          {locationError && (
-            <View style={styles.locationErrorBar}>
-              <Ionicons name="warning-outline" size={14} color="#FFD700" />
-              <Text style={styles.locationErrorText}>{locationError}</Text>
-            </View>
-          )}
-        </LinearGradient>
-      </SafeAreaView>
-
-      {/* Map */}
-      <MapView
-        ref={mapRef}
-        style={styles.map}
-        provider={PROVIDER_DEFAULT}
-        region={mapRegion}
-        showsUserLocation
-        showsMyLocationButton={false}
-        showsCompass
-      >
-        {salons.map((salon) => {
-          const lat = parseFloat(String(salon.latitude));
-          const lon = parseFloat(String(salon.longitude));
-          if (isNaN(lat) || isNaN(lon)) return null;
-          const isSelected = selectedSalon?.id === salon.id;
-          return (
-            <Marker
-              key={salon.id}
-              coordinate={{ latitude: lat, longitude: lon }}
-              onPress={() => handleSalonMarkerPress(salon)}
-            >
-              <View style={[styles.markerContainer, isSelected && styles.markerContainerSelected]}>
-                <View style={[styles.markerDot, isSelected && styles.markerDotSelected]}>
-                  <Ionicons name="cut" size={isSelected ? 18 : 14} color="#fff" />
-                </View>
-                {isSelected && <View style={styles.markerArrow} />}
-              </View>
-            </Marker>
-          );
-        })}
-      </MapView>
-
-      {/* Bottom Sheet — salon detail */}
-      {selectedSalon && (
-        <View style={styles.bottomSheet}>
-          <View style={styles.bottomSheetHandle} />
-
-          <View style={styles.bottomSheetContent}>
-            <View style={styles.salonImageWrapper}>
-              <AppImage uri={formatImageUrl(selectedSalon.photos?.[0])} style={styles.salonImage} />
-            </View>
-
-            <View style={styles.salonDetails}>
-              <Text style={styles.salonName} numberOfLines={1}>{selectedSalon.name}</Text>
-              <View style={styles.salonMeta}>
-                <Ionicons name="location-outline" size={13} color="#6C63FF" />
-                <Text style={styles.salonAddress} numberOfLines={1}>{selectedSalon.address}</Text>
-              </View>
-              <View style={styles.salonBadgeRow}>
-                {selectedSalon.distance !== undefined && (
-                  <View style={styles.badge}>
-                    <Ionicons name="navigate" size={11} color="#6C63FF" />
-                    <Text style={styles.badgeText}>{formatDistance(selectedSalon.distance)}</Text>
-                  </View>
-                )}
-                {selectedSalon.average_rating !== undefined && selectedSalon.average_rating > 0 && (
-                  <View style={[styles.badge, styles.ratingBadge]}>
-                    <Ionicons name="star" size={11} color="#FF9800" />
-                    <Text style={[styles.badgeText, { color: '#FF9800' }]}>
-                      {selectedSalon.average_rating.toFixed(1)}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            </View>
-
-            <TouchableOpacity onPress={() => setSelectedSalon(null)} style={styles.closeBtn}>
-              <Ionicons name="close" size={20} color="#999" />
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity style={styles.visitBtn} onPress={handleGoToSalon}>
-            <LinearGradient
-              colors={['#6C63FF', '#8B84FF']}
-              style={styles.visitBtnGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-            >
-              <Ionicons name="storefront-outline" size={18} color="#fff" />
-              <Text style={styles.visitBtnText}>Voir le salon</Text>
-              <Ionicons name="arrow-forward" size={16} color="#fff" />
-            </LinearGradient>
+    <Screen>
+      {/* En-tête */}
+      <ScreenHeader
+        title="Carte des salons"
+        onBack={backAction}
+        right={
+          <TouchableOpacity onPress={() => getCurrentLocation(true)} hitSlop={12}>
+            <Ionicons name="locate" size={24} color={ui.ink} />
           </TouchableOpacity>
+        }
+      />
+      <Text style={styles.headerSubtitle}>{countLabel} autour de vous</Text>
+      {locationError && (
+        <View style={styles.locationErrorBar}>
+          <Ionicons name="alert-circle-outline" size={16} color={ui.warning} />
+          <Text style={styles.locationErrorText}>{locationError}</Text>
         </View>
       )}
 
-      {/* Salon count pill */}
-      {!selectedSalon && salons.length > 0 && (
-        <TouchableOpacity
-          style={styles.countPill}
-          onPress={() => navigation.navigate('AllSalons')}
-          activeOpacity={0.8}
+      {/* Carte */}
+      <View style={styles.mapContainer}>
+        <MapView
+          ref={mapRef}
+          style={styles.map}
+          provider={PROVIDER_DEFAULT}
+          region={mapRegion}
+          showsUserLocation
+          showsMyLocationButton={false}
+          showsCompass
         >
-          <Ionicons name="business-outline" size={14} color="#6C63FF" />
-          <Text style={styles.countPillText}>{salons.length} salon{salons.length > 1 ? 's' : ''}</Text>
-          <Ionicons name="chevron-forward" size={13} color="#6C63FF" />
-        </TouchableOpacity>
-      )}
-    </View>
+          {salons.map((salon) => {
+            const lat = parseFloat(String(salon.latitude));
+            const lon = parseFloat(String(salon.longitude));
+            if (isNaN(lat) || isNaN(lon)) return null;
+            const isSelected = selectedSalon?.id === salon.id;
+            return (
+              <Marker
+                key={salon.id}
+                coordinate={{ latitude: lat, longitude: lon }}
+                onPress={() => handleSalonMarkerPress(salon)}
+              >
+                <View style={[styles.markerContainer, isSelected && styles.markerContainerSelected]}>
+                  <View style={[styles.markerDot, isSelected && styles.markerDotSelected]}>
+                    <Ionicons name="cut" size={isSelected ? 18 : 14} color={ui.white} />
+                  </View>
+                  {isSelected && <View style={styles.markerArrow} />}
+                </View>
+              </Marker>
+            );
+          })}
+        </MapView>
+
+        {/* Fiche du salon sélectionné */}
+        {selectedSalon && (
+          <View style={[styles.bottomSheet, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+            <View style={styles.bottomSheetHandle} />
+
+            <View style={styles.bottomSheetContent}>
+              <View style={styles.salonImageWrapper}>
+                <AppImage uri={formatImageUrl(selectedSalon.photos?.[0])} style={styles.salonImage} />
+              </View>
+
+              <View style={styles.salonDetails}>
+                <Text style={styles.salonName} numberOfLines={1}>{selectedSalon.name}</Text>
+                <View style={styles.salonMeta}>
+                  <Ionicons name="location-outline" size={14} color={ui.primary} />
+                  <Text style={styles.salonAddress} numberOfLines={1}>{selectedSalon.address}</Text>
+                </View>
+                <View style={styles.salonBadgeRow}>
+                  {selectedSalon.distance !== undefined && (
+                    <Badge label={formatDistance(selectedSalon.distance) ?? ''} icon="navigate" tone="primary" />
+                  )}
+                  {selectedSalon.average_rating !== undefined && selectedSalon.average_rating > 0 && (
+                    <Badge label={Number(selectedSalon.average_rating).toFixed(1)} icon="star" tone="warning" />
+                  )}
+                </View>
+              </View>
+
+              <TouchableOpacity onPress={() => setSelectedSalon(null)} style={styles.closeBtn} hitSlop={8}>
+                <Ionicons name="close" size={20} color={ui.ink} />
+              </TouchableOpacity>
+            </View>
+
+            <Button label="Voir le salon" icon="storefront-outline" onPress={handleGoToSalon} />
+          </View>
+        )}
+
+        {/* Accès à la liste des salons */}
+        {!selectedSalon && salons.length > 0 && (
+          <TouchableOpacity
+            style={[styles.countPill, { bottom: Math.max(insets.bottom, 24) }]}
+            onPress={() => navigation.navigate('AllSalons')}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="list-outline" size={18} color={ui.primary} />
+            <Text style={styles.countPillText}>Voir les {countLabel}</Text>
+            <Ionicons name="chevron-forward" size={16} color={ui.primary} />
+          </TouchableOpacity>
+        )}
+      </View>
+    </Screen>
   );
 };
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f8f9fa',
-  },
-  loadingText: { marginTop: 12, fontSize: 15, color: '#666' },
+const shadow = {
+  shadowColor: ui.ink,
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.12,
+  shadowRadius: 12,
+  elevation: 6,
+};
 
-  headerSafe: { zIndex: 10 },
-  header: { paddingHorizontal: 20, paddingBottom: 16, paddingTop: 12 },
-  headerContent: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#fff' },
-  headerSubtitle: { fontSize: 13, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
-  locateBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+const styles = StyleSheet.create({
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { ...type.secondary, marginTop: -24 },
+
+  headerSubtitle: { ...type.secondary, textAlign: 'center', marginTop: -6, marginBottom: 10 },
   locationErrorBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-    backgroundColor: 'rgba(0,0,0,0.15)',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    gap: 8,
+    marginHorizontal: 20,
+    marginBottom: 10,
+    backgroundColor: ui.warningSoft,
+    borderRadius: radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
-  locationErrorText: { fontSize: 12, color: '#FFD700' },
+  locationErrorText: { flex: 1, fontSize: 13, color: ui.warning, fontWeight: '600' },
 
+  mapContainer: { flex: 1 },
   map: { flex: 1 },
 
-  markerContainer: {
-    alignItems: 'center',
-  },
-  markerContainerSelected: {
-    transform: [{ scale: 1.2 }],
-  },
+  markerContainer: { alignItems: 'center' },
+  markerContainerSelected: { transform: [{ scale: 1.2 }] },
   markerDot: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#6C63FF',
+    backgroundColor: ui.primary,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
-    borderColor: '#fff',
-    shadowColor: '#000',
+    borderColor: ui.white,
+    ...shadow,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.25,
     shadowRadius: 4,
-    elevation: 5,
   },
-  markerDotSelected: {
-    backgroundColor: '#FF4444',
-  },
+  markerDotSelected: { backgroundColor: ui.ink },
   markerArrow: {
     width: 0,
     height: 0,
@@ -391,7 +351,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 8,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
-    borderTopColor: '#FF4444',
+    borderTopColor: ui.ink,
     marginTop: -2,
   },
 
@@ -400,22 +360,18 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#fff',
+    backgroundColor: ui.white,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
-    paddingBottom: 32,
     paddingTop: 12,
-    shadowColor: '#000',
+    ...shadow,
     shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    elevation: 12,
   },
   bottomSheetHandle: {
     width: 40,
     height: 4,
-    backgroundColor: '#e0e0e0',
+    backgroundColor: ui.border,
     borderRadius: 2,
     alignSelf: 'center',
     marginBottom: 16,
@@ -427,71 +383,43 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   salonImageWrapper: {
-    width: 64,
-    height: 64,
-    borderRadius: 12,
+    width: 72,
+    height: 72,
+    borderRadius: radius.md,
     overflow: 'hidden',
+    backgroundColor: ui.surface,
   },
   salonImage: { width: '100%', height: '100%' },
-  salonImagePlaceholder: {
-    width: '100%',
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   salonDetails: { flex: 1 },
-  salonName: { fontSize: 16, fontWeight: '700', color: '#1a1a2e', marginBottom: 4 },
-  salonMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 6 },
-  salonAddress: { fontSize: 12, color: '#666', flex: 1 },
+  salonName: { ...type.headline, marginBottom: 4 },
+  salonMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 8 },
+  salonAddress: { fontSize: 13, color: ui.muted, flex: 1 },
   salonBadgeRow: { flexDirection: 'row', gap: 8 },
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#EEF0FF',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  ratingBadge: { backgroundColor: '#FFF8E1' },
-  badgeText: { fontSize: 11, fontWeight: '600', color: '#6C63FF' },
   closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#f5f5f5',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: ui.surface,
     justifyContent: 'center',
     alignItems: 'center',
+    alignSelf: 'flex-start',
   },
-  visitBtn: { borderRadius: 14, overflow: 'hidden' },
-  visitBtnGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 14,
-  },
-  visitBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
 
   countPill: {
     position: 'absolute',
-    bottom: 24,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#fff',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    elevation: 4,
+    gap: 8,
+    height: 48,
+    backgroundColor: ui.white,
+    paddingHorizontal: 20,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: ui.border,
+    ...shadow,
   },
-  countPillText: { fontSize: 13, fontWeight: '600', color: '#6C63FF' },
+  countPillText: { fontSize: 15, fontWeight: '700', color: ui.primary },
 });
 
 export default MapScreen;

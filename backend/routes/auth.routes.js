@@ -111,4 +111,11 @@ router.put('/update-fcm-token', authenticate, authController.updateFCMToken);
  */
 router.put('/update-profile', authenticate, uploadProfilePhoto, authController.updateProfile);
 
+/**
+ * @route   DELETE /api/v1/auth/account
+ * @desc    Supprimer son propre compte
+ * @access  Private
+ */
+router.delete('/account', authenticate, authController.deleteAccount);
+
 module.exports = router;

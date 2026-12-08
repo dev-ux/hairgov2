@@ -1,34 +1,34 @@
 const express = require('express');
 const router = express.Router();
-const { authenticate, isHairdresser, isAdmin } = require('../middleware/auth.middleware');
+const { authenticate } = require('../middleware/auth.middleware');
 const hairdresserController = require('../controllers/hairdresser.controller');
 
 // Routes publiques
 router.get('/', hairdresserController.getAllHairdressers);
-router.get('/:id', hairdresserController.getHairdresserDetails);
-
-// Routes protégées - nécessite une authentification
-router.use(authenticate);
 
 // Gestion du profil coiffeur
-router.get('/profile', hairdresserController.getProfile);
-router.put('/profile', hairdresserController.updateProfile);
-router.put('/availability', hairdresserController.updateAvailability);
-router.put('/location', hairdresserController.updateLocation);
+router.get('/profile', authenticate, hairdresserController.getProfile);
+router.put('/profile', authenticate, hairdresserController.updateProfile);
+router.put('/availability', authenticate, hairdresserController.updateAvailability);
+router.put('/location', authenticate, hairdresserController.updateLocation);
 
 // Gestion du solde et des transactions
-router.post('/recharge', hairdresserController.requestRecharge);
-router.get('/balance/history', hairdresserController.getBalanceHistory);
+router.post('/recharge', authenticate, hairdresserController.requestRecharge);
+router.get('/balance/history', authenticate, hairdresserController.getBalanceHistory);
 
 // Statistiques et évaluations
-router.get('/statistics', hairdresserController.getStatistics);
-router.get('/ratings', hairdresserController.getRatings);
-router.get('/current-job', hairdresserController.getCurrentJob);
+router.get('/statistics', authenticate, hairdresserController.getStatistics);
+router.get('/ratings', authenticate, hairdresserController.getRatings);
+router.get('/current-job', authenticate, hairdresserController.getCurrentJob);
 
 // Recherche de coiffeurs (pour les clients)
-router.get('/search', hairdresserController.searchHairdressers);
+router.get('/search', authenticate, hairdresserController.searchHairdressers);
 
 // Classement des coiffeurs
-router.get('/leaderboard', hairdresserController.getLeaderboard);
+router.get('/leaderboard', authenticate, hairdresserController.getLeaderboard);
+
+// Détail public d'un coiffeur : en dernier, sinon '/:id' intercepterait
+// '/profile', '/statistics', '/ratings'...
+router.get('/:id', hairdresserController.getHairdresserDetails);
 
 module.exports = router;

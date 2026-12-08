@@ -43,7 +43,7 @@ interface RegisterHairdresserData extends RegisterClientData {
   id_card_number?: string;
   has_salon?: boolean;
   education_level?: string;
-  hairstyle_ids?: number[];
+  hairstyle_ids?: string[];
   is_active?: boolean;
 }
 
@@ -200,7 +200,7 @@ export const AuthService = {
       }
 
       if (!response.ok) {
-        const errorMessage = data?.error?.message || data?.message || `Erreur serveur (${response.status})`;
+        const errorMessage = data?.error?.message || data?.errors?.[0]?.message || data?.message || `Erreur serveur (${response.status})`;
         console.error('Erreur lors de l\'inscription du coiffeur:', errorMessage);
         throw new Error(errorMessage);
       }

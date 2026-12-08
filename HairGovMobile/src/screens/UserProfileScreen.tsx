@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   View,
   Text,
@@ -8,17 +8,20 @@ import {
   Image,
   Alert,
   Modal,
-  TextInput,
   ActivityIndicator,
-  Platform
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuth } from '../contexts/AuthContext';
-import { useTheme } from '../contexts/ThemeContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
+import { API_URL } from '../config/constants';
+import { ui, type } from '../theme/ui';
+import { Screen, ScreenHeader, Button, TextField, ListGroup, ListRow, Badge } from '../components/kit';
 
 // Types
 interface EditForm {
@@ -32,17 +35,17 @@ type RootStackParamList = {
 };
 
 // Constants
-const API_BASE_URL = 'https://hairgov2.onrender.com';
-const IMAGE_PICKER_OPTIONS = ['Prendre une photo', 'Choisir depuis la galerie', 'Annuler'];
+const API_BASE_URL = API_URL.replace('/api/v1', '');
+const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 
 const UserProfileScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user, updateUser } = useAuth();
-  const { colors } = useTheme();
-  
+
   // States
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [profileImage, setProfileImage] = useState<string | null>(
     user?.profile_photo || user?.profile_picture || null
   );
@@ -64,34 +67,18 @@ const UserProfileScreen = () => {
 
   // Image Picker
   const handleImagePicker = () => {
-    if (Platform.OS === 'ios') {
-      Alert.alert(
-        'Photo de profil',
-        'Choisissez une option',
-        [
-          { text: 'Prendre une photo', onPress: openCamera },
-          { text: 'Choisir depuis la galerie', onPress: openImageLibrary },
-          { text: 'Annuler', style: 'cancel' }
-        ]
-      );
-    } else {
-      Alert.alert(
-        'Photo de profil',
-        'Choisissez une option',
-        [
-          { text: 'Prendre une photo', onPress: openCamera },
-          { text: 'Choisir depuis la galerie', onPress: openImageLibrary },
-          { text: 'Annuler', style: 'cancel' }
-        ]
-      );
-    }
+    Alert.alert('Photo de profil', undefined, [
+      { text: 'Prendre une photo', onPress: openCamera },
+      { text: 'Choisir dans la galerie', onPress: openImageLibrary },
+      { text: 'Annuler', style: 'cancel' }
+    ]);
   };
 
   // Image Functions
   const openCamera = async () => {
     const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
     if (!permissionResult.granted) {
-      Alert.alert('Permission refusée', 'Vous devez autoriser l\'accès à la caméra');
+      Alert.alert('Autorisation requise', 'Autorisez l’accès à l’appareil photo.');
       return;
     }
 
@@ -110,7 +97,7 @@ const UserProfileScreen = () => {
   const openImageLibrary = async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
-      Alert.alert('Permission refusée', 'Vous devez autoriser l\'accès à la galerie');
+      Alert.alert('Autorisation requise', 'Autorisez l’accès à vos photos.');
       return;
     }
 
@@ -130,7 +117,7 @@ const UserProfileScreen = () => {
   const uploadProfileImage = async (imageUri: string) => {
     try {
       setLoading(true);
-      
+
       const formData = new FormData();
       formData.append('profile_photo', {
         uri: imageUri,
@@ -139,7 +126,7 @@ const UserProfileScreen = () => {
       } as any);
 
       const token = await AsyncStorage.getItem('userToken');
-      const response = await fetch(`${API_BASE_URL}/api/v1/auth/update-profile`, {
+      const response = await fetch(`${API_URL}/auth/update-profile`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
@@ -152,35 +139,58 @@ const UserProfileScreen = () => {
         const serverPhotoUrl = updatedUser.profile_photo ?? imageUri;
         setProfileImage(serverPhotoUrl);
         updateUser(updatedUser);
-        Alert.alert('Succès', 'Photo de profil mise à jour avec succès');
+        Alert.alert('Photo mise à jour', 'Votre photo de profil a bien été enregistrée.');
       } else {
-        Alert.alert('Erreur', data.message || 'Impossible de mettre à jour la photo');
+        Alert.alert('Enregistrement impossible', data?.error?.message || data.message || 'Réessayez plus tard.');
       }
     } catch (error) {
       console.error('Erreur upload photo:', error);
-      Alert.alert('Erreur', 'Une erreur est survenue lors de la mise à jour');
+      Alert.alert('Enregistrement impossible', 'Vérifiez votre connexion et réessayez.');
     } finally {
       setLoading(false);
     }
   };
 
-  // Save Profile
+  // Save Profile (PUT /auth/update-profile, multipart, comme ProInfoScreen)
+  const formValid =
+    editForm.full_name.trim().length >= 2 &&
+    (editForm.email.trim() === '' || isEmail(editForm.email.trim()));
+
   const handleSaveProfile = async () => {
-    setLoading(true);
+    if (!formValid) {
+      Alert.alert('Informations incomplètes', 'Vérifiez votre nom et votre adresse e-mail.');
+      return;
+    }
+    setSaving(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      Alert.alert('Succès', 'Profil mis à jour avec succès');
+      const form = new FormData();
+      form.append('full_name', editForm.full_name.trim());
+      if (editForm.email.trim()) form.append('email', editForm.email.trim());
+
+      const token = await AsyncStorage.getItem('userToken');
+      const res = await fetch(`${API_URL}/auth/update-profile`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data?.error?.message || data?.message || 'Enregistrement impossible');
+      }
+      const updated = data.data?.user ?? data.data ?? {};
+      updateUser({ full_name: updated.full_name, email: updated.email, profile_photo: updated.profile_photo });
       setEditModalVisible(false);
-    } catch (error) {
-      Alert.alert('Erreur', 'Impossible de mettre à jour le profil');
+      Alert.alert('Profil mis à jour', 'Vos informations ont bien été enregistrées.');
+    } catch (e: any) {
+      Alert.alert('Enregistrement impossible', e?.message ?? 'Réessayez plus tard.');
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
   // Utility Functions
   const formatDate = (dateString: string) => {
-    if (!dateString) return 'Non défini';
+    if (!dateString) return 'Non renseigné';
     return new Date(dateString).toLocaleDateString('fr-FR', {
       day: 'numeric',
       month: 'long',
@@ -197,452 +207,140 @@ const UserProfileScreen = () => {
     }
   };
 
+  const photoUri = profileImage
+    ? (profileImage.startsWith('http') || profileImage.startsWith('file://') ? profileImage : `${API_BASE_URL}${profileImage}`)
+    : null;
+  const isActive = user?.is_active !== false;
+
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* En-tête personnalisé avec bouton de retour */}
-      <View style={[styles.headerContainer, { borderBottomColor: colors.border }]}>
-        <TouchableOpacity 
-          onPress={() => navigation.goBack()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: colors.text }]}>Profil</Text>
-        <TouchableOpacity 
-          onPress={handleEditProfile}
-          style={styles.editButton}
-        >
-          <Ionicons name="create-outline" size={24} color={colors.primary} />
-        </TouchableOpacity>
-      </View>
-      
-      <ScrollView style={styles.content}>
-        {/* Section Profil */}
-        <View style={[styles.profileSection, { backgroundColor: colors.card }]}>
-          <View style={styles.avatarContainer}>
-            {profileImage ? (
-              <Image 
-                source={{ 
-                  uri: profileImage.startsWith('http') 
-                    ? profileImage
-                    : `https://hairgov2.onrender.com${profileImage}`
-                }}
-                style={styles.avatarImage}
-                resizeMode="cover"
-              />
+    <Screen>
+      <ScreenHeader
+        title="Profil"
+        onBack={() => navigation.goBack()}
+        right={
+          <TouchableOpacity onPress={handleEditProfile} hitSlop={12}>
+            <Ionicons name="create-outline" size={24} color={ui.primary} />
+          </TouchableOpacity>
+        }
+      />
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Photo, nom, type de compte */}
+        <View style={styles.header}>
+          <TouchableOpacity onPress={handleImagePicker} disabled={loading} activeOpacity={0.8}>
+            {photoUri ? (
+              <Image source={{ uri: photoUri }} style={styles.avatar} resizeMode="cover" />
             ) : (
-              <View style={[styles.defaultAvatar, { backgroundColor: colors.input }]}>
-                <Ionicons name="person" size={50} color={colors.primary} />
+              <View style={[styles.avatar, styles.avatarFallback]}>
+                <Ionicons name="person" size={44} color={ui.primary} />
               </View>
             )}
-            <TouchableOpacity 
-              style={styles.cameraButton} 
-              onPress={handleImagePicker}
-              disabled={loading}
-            >
+            <View style={styles.cameraBadge}>
               {loading ? (
-                <ActivityIndicator size="small" color="#fff" />
+                <ActivityIndicator size="small" color={ui.white} />
               ) : (
-                <Ionicons name="camera" size={20} color="#fff" />
+                <Ionicons name="camera" size={16} color={ui.white} />
               )}
-            </TouchableOpacity>
-          </View>
-          <Text style={[styles.userName, { color: colors.text }]}>
-            {user?.full_name || 'Utilisateur'}
-          </Text>
-          <Text style={[styles.userType, { backgroundColor: `${colors.primary}20` }]}>
-            {getUserTypeLabel(user?.user_type)}
-          </Text>
-          <View style={styles.statusContainer}>
-            <View style={[
-              styles.statusDot, 
-              { backgroundColor: user?.is_active !== false ? '#4CAF50' : '#FF5252' }
-            ]} />
-            <Text style={[styles.statusText, { color: colors.textSecondary }]}>
-              {user?.is_active !== false ? 'Compte actif' : 'Compte inactif'}
-            </Text>
-          </View>
-        </View>
-
-        {/* Section Informations Personnelles */}
-        <View style={[styles.section, { backgroundColor: colors.card }]}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Informations Personnelles</Text>
-          
-          <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
-            <View style={styles.infoLeft}>
-              <Ionicons name="person-outline" size={20} color={colors.primary} />
-              <Text style={[styles.infoLabel, { color: colors.text }]}>Nom complet</Text>
             </View>
-            <Text style={[styles.infoValue, { color: colors.textSecondary }]}>{user?.full_name || 'Non défini'}</Text>
-          </View>
-
-          <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
-            <View style={styles.infoLeft}>
-              <Ionicons name="call-outline" size={20} color={colors.primary} />
-              <Text style={[styles.infoLabel, { color: colors.text }]}>Téléphone</Text>
-            </View>
-            <Text style={[styles.infoValue, { color: colors.textSecondary }]}>{user?.phone || 'Non défini'}</Text>
-          </View>
-
-          <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
-            <View style={styles.infoLeft}>
-              <Ionicons name="mail-outline" size={20} color={colors.primary} />
-              <Text style={[styles.infoLabel, { color: colors.text }]}>Email</Text>
-            </View>
-            <Text style={[styles.infoValue, { color: colors.textSecondary }]}>{user?.email || 'Non défini'}</Text>
-          </View>
-
-          <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
-            <View style={styles.infoLeft}>
-              <Ionicons name="checkmark-circle-outline" size={20} color={colors.primary} />
-              <Text style={[styles.infoLabel, { color: colors.text }]}>Vérification</Text>
-            </View>
-            <Text style={[styles.infoValue, { color: user?.is_verified ? '#4CAF50' : '#FF9800' }]}>
-              {user?.is_verified ? 'Vérifié' : 'Non vérifié'}
-            </Text>
-          </View>
-
-          <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
-            <View style={styles.infoLeft}>
-              <Ionicons name="calendar-outline" size={20} color={colors.primary} />
-              <Text style={[styles.infoLabel, { color: colors.text }]}>Date d'inscription</Text>
-            </View>
-            <Text style={[styles.infoValue, { color: colors.textSecondary }]}>{formatDate(user?.created_at || '')}</Text>
-          </View>
-
-          <View style={styles.infoRow}>
-            <View style={styles.infoLeft}>
-              <Ionicons name="time-outline" size={20} color={colors.primary} />
-              <Text style={[styles.infoLabel, { color: colors.text }]}>Dernière mise à jour</Text>
-            </View>
-            <Text style={[styles.infoValue, { color: colors.textSecondary }]}>{formatDate(user?.updated_at || '')}</Text>
-          </View>
-        </View>
-
-        {/* Section Statistiques */}
-        <View style={[styles.section, { backgroundColor: colors.card }]}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Statistiques</Text>
-          
-          <View style={styles.statsContainer}>
-            <View style={styles.statItem}>
-              <Text style={[styles.statNumber, { color: colors.primary }]}>0</Text>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Réservations</Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={[styles.statNumber, { color: colors.primary }]}>0</Text>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Favoris</Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={[styles.statNumber, { color: colors.primary }]}>0</Text>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Avis</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Section Actions */}
-        <View style={[styles.section, { backgroundColor: colors.card }]}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Actions</Text>
-          
-          <TouchableOpacity style={[styles.actionButton, { borderBottomColor: colors.border }]}>
-            <Ionicons name="lock-closed-outline" size={20} color={colors.primary} />
-            <Text style={[styles.actionButtonText, { color: colors.text }]}>Changer le mot de passe</Text>
-            <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
           </TouchableOpacity>
-
-          <TouchableOpacity style={[styles.actionButton, { borderBottomColor: colors.border }]}>
-            <Ionicons name="shield-checkmark-outline" size={20} color={colors.primary} />
-            <Text style={[styles.actionButtonText, { color: colors.text }]}>Sécurité du compte</Text>
-            <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.actionButton}>
-            <Ionicons name="notifications-outline" size={20} color={colors.primary} />
-            <Text style={[styles.actionButtonText, { color: colors.text }]}>Préférences de notification</Text>
-            <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
-          </TouchableOpacity>
+          <Text style={styles.name}>{user?.full_name || 'Utilisateur'}</Text>
+          <View style={styles.badges}>
+            <Badge label={getUserTypeLabel(user?.user_type)} tone="primary" />
+            <Badge
+              label={isActive ? 'Compte actif' : 'Compte inactif'}
+              tone={isActive ? 'success' : 'danger'}
+              icon={isActive ? 'checkmark-circle' : 'close-circle'}
+            />
+          </View>
         </View>
+
+        <ListGroup title="Informations personnelles">
+          <ListRow icon="person-outline" label="Nom complet" value={user?.full_name || 'Non renseigné'} />
+          <ListRow icon="call-outline" label="Téléphone" value={user?.phone || 'Non renseigné'} />
+          <ListRow icon="mail-outline" label="E-mail" value={user?.email || 'Non renseigné'} />
+          <ListRow
+            icon="checkmark-circle-outline"
+            label="Vérification"
+            right={<Badge label={user?.is_verified ? 'Vérifié' : 'Non vérifié'} tone={user?.is_verified ? 'success' : 'warning'} />}
+          />
+          <ListRow icon="calendar-outline" label="Inscription" value={formatDate(user?.created_at || '')} />
+          <ListRow icon="time-outline" label="Dernière mise à jour" value={formatDate(user?.updated_at || '')} />
+        </ListGroup>
+
+        <Button label="Modifier mes informations" variant="ghost" icon="create-outline" onPress={handleEditProfile} />
       </ScrollView>
 
-      {/* Modal d'édition du profil */}
+      {/* Modification du profil */}
       <Modal
         visible={editModalVisible}
         animationType="slide"
         presentationStyle="pageSheet"
+        onRequestClose={() => setEditModalVisible(false)}
       >
-        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
-          <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-            <TouchableOpacity onPress={() => setEditModalVisible(false)}>
-              <Text style={[styles.modalCancelText, { color: colors.textSecondary }]}>Annuler</Text>
-            </TouchableOpacity>
-            <Text style={[styles.modalTitle, { color: colors.text }]}>Modifier le profil</Text>
-            <TouchableOpacity onPress={handleSaveProfile} disabled={loading}>
-              {loading ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : (
-                <Text style={[styles.modalSaveText, { color: colors.primary }]}>Enregistrer</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView style={styles.modalContent}>
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.text }]}>Nom complet</Text>
-              <TextInput
-                style={[styles.input, { backgroundColor: colors.input, color: colors.text, borderColor: colors.border }]}
-                value={editForm.full_name}
-                onChangeText={(text: string) => setEditForm({...editForm, full_name: text})}
-                placeholder="Entrez votre nom complet"
-                placeholderTextColor={colors.textSecondary}
-              />
+        <SafeAreaView style={styles.modalRoot} edges={['top', 'bottom']}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <View style={styles.modalHeader}>
+              <TouchableOpacity onPress={() => setEditModalVisible(false)} hitSlop={12} style={styles.modalHeaderBtn}>
+                <Ionicons name="close" size={26} color={ui.ink} />
+              </TouchableOpacity>
+              <Text style={styles.modalTitle}>Modifier le profil</Text>
+              <View style={styles.modalHeaderBtn} />
             </View>
 
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.text }]}>Email</Text>
-              <TextInput
-                style={[styles.input, { backgroundColor: colors.input, color: colors.text, borderColor: colors.border }]}
+            <ScrollView contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
+              <TextField
+                label="Nom complet"
+                value={editForm.full_name}
+                onChangeText={(text: string) => setEditForm({ ...editForm, full_name: text })}
+                placeholder="Prénom Nom"
+              />
+              <TextField
+                label="E-mail"
                 value={editForm.email}
-                onChangeText={(text: string) => setEditForm({...editForm, email: text})}
-                placeholder="Entrez votre email"
+                onChangeText={(text: string) => setEditForm({ ...editForm, email: text })}
+                placeholder="adresse@mail.com"
                 keyboardType="email-address"
                 autoCapitalize="none"
-                placeholderTextColor={colors.textSecondary}
               />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.text }]}>Téléphone</Text>
-              <TextInput
-                style={[styles.input, { backgroundColor: colors.input, color: colors.text, borderColor: colors.border }]}
+              <TextField
+                label="Téléphone"
                 value={editForm.phone}
-                onChangeText={(text: string) => setEditForm({...editForm, phone: text})}
-                placeholder="Entrez votre numéro de téléphone"
-                keyboardType="phone-pad"
-                placeholderTextColor={colors.textSecondary}
+                editable={false}
+                style={{ color: ui.muted }}
+                right={<Ionicons name="lock-closed-outline" size={18} color={ui.muted} />}
+                hint="Votre numéro sert d’identifiant. Pour le changer, contactez Scizz."
               />
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <Button label="Enregistrer" onPress={handleSaveProfile} loading={saving} disabled={!formValid} />
             </View>
-          </ScrollView>
-        </View>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
       </Modal>
-    </View>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f5f5f5',
+  content: { paddingHorizontal: 20, paddingBottom: 48 },
+
+  header: { alignItems: 'center', marginTop: 8, marginBottom: 24 },
+  avatar: { width: 112, height: 112, borderRadius: 56 },
+  avatarFallback: { backgroundColor: ui.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  cameraBadge: {
+    position: 'absolute', right: 2, bottom: 2, width: 34, height: 34, borderRadius: 17, backgroundColor: ui.primary,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: ui.white,
   },
-  headerContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 15,
-    marginTop: 50,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-    backgroundColor: '#fff',
-  },
-  backButton: {
-    padding: 5,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-  },
-  editButton: {
-    padding: 5,
-  },
-  content: {
-    flex: 1,
-  },
-  profileSection: {
-    alignItems: 'center',
-    padding: 20,
-    paddingTop: 10,
-    backgroundColor: '#fff',
-    marginBottom: 16,
-  },
-  avatarContainer: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: '#f0f0f0',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-    borderWidth: 3,
-    borderColor: '#6C63FF',
-    overflow: 'hidden',
-  },
-  cameraButton: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    backgroundColor: '#6C63FF',
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 3,
-    borderColor: '#fff',
-  },
-  avatarImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 60,
-  },
-  defaultAvatar: {
-    width: '100%',
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f8f9fa',
-  },
-  userName: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#333',
-    marginTop: 10,
-  },
-  userType: {
-    fontSize: 16,
-    color: '#666',
-    marginTop: 5,
-    backgroundColor: '#6C63FF20',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  statusContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 8,
-  },
-  statusText: {
-    fontSize: 14,
-    color: '#666',
-  },
-  section: {
-    backgroundColor: '#fff',
-    marginBottom: 16,
-    padding: 20,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 16,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f5f5f5',
-  },
-  infoLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  infoLabel: {
-    fontSize: 16,
-    color: '#333',
-    marginLeft: 12,
-  },
-  infoValue: {
-    fontSize: 16,
-    color: '#666',
-    fontWeight: '500',
-  },
-  statsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-  },
-  statItem: {
-    alignItems: 'center',
-    flex: 1,
-  },
-  statNumber: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#6C63FF',
-  },
-  statLabel: {
-    fontSize: 14,
-    color: '#666',
-    marginTop: 4,
-  },
-  actionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f5f5f5',
-  },
-  actionButtonText: {
-    fontSize: 16,
-    color: '#333',
-    flex: 1,
-    marginLeft: 12,
-  },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  modalCancelText: {
-    fontSize: 16,
-    color: '#666',
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-  },
-  modalSaveText: {
-    fontSize: 16,
-    color: '#6C63FF',
-    fontWeight: '600',
-  },
-  modalContent: {
-    flex: 1,
-    padding: 20,
-  },
-  inputGroup: {
-    marginBottom: 20,
-  },
-  inputLabel: {
-    fontSize: 16,
-    fontWeight: '500',
-    color: '#333',
-    marginBottom: 8,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 16,
-    backgroundColor: '#f9f9f9',
-  },
+  name: { ...type.title, marginTop: 14, textAlign: 'center' },
+  badges: { flexDirection: 'row', gap: 8, marginTop: 10 },
+
+  modalRoot: { flex: 1, backgroundColor: ui.white },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 6, paddingBottom: 10, minHeight: 44 },
+  modalHeaderBtn: { minWidth: 40 },
+  modalTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: ui.ink },
+  modalContent: { padding: 20, paddingBottom: 32 },
+  modalFooter: { paddingHorizontal: 20, paddingVertical: 10 },
 });
 
 export default UserProfileScreen;

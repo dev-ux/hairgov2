@@ -5,18 +5,18 @@ import {
   TouchableOpacity,
   FlatList,
   Alert,
-  ActivityIndicator,
-  SafeAreaView,
   StyleSheet,
   Dimensions,
 } from 'react-native';
 import { AppImage } from '../components/AppImage';
-import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { API_URL } from '../config/constants';
+import { ui, radius, type } from '../theme/ui';
+import { EmptyState, Loading, ErrorBox } from '../components/kit';
 
 const { width } = Dimensions.get('window');
-const ITEM_WIDTH = (width - 30) / 2; // 2 colonnes avec espacement
+const GAP = 14;
+const ITEM_WIDTH = (width - 20 * 2 - GAP) / 2; // 2 colonnes
 
 interface Salon {
   id: string;
@@ -30,6 +30,7 @@ interface Salon {
   average_rating?: number;
 }
 
+// En-tête natif (titre défini dans le navigateur) : pas d'en-tête dans l'écran.
 const CreateBookingScreen = ({ navigation }: any) => {
   const [salons, setSalons] = useState<Salon[]>([]);
   const [loading, setLoading] = useState(true);
@@ -43,35 +44,30 @@ const CreateBookingScreen = ({ navigation }: any) => {
     try {
       setLoading(true);
       setError(null);
-      
+
       const response = await fetch(`${API_URL}/salons`);
       const result = await response.json();
-      
-      console.log('CreateBookingScreen - API Response:', result);
-      
+
       if (result.success && result.data) {
         setSalons(result.data);
-        console.log('CreateBookingScreen - Salons loaded:', result.data.length);
       } else {
-        setError('Erreur lors de la récupération des salons');
+        setError('Impossible de charger les salons.');
       }
-      
     } catch (err) {
       console.error('Erreur API salons:', err);
-      setError('Impossible de charger les salons');
+      setError('Impossible de charger les salons.');
     } finally {
       setLoading(false);
     }
   };
 
   const handleSalonPress = (salon: Salon) => {
-    // Naviguer vers les détails du salon ou créer une réservation
     Alert.alert(
       salon.name,
       'Que souhaitez-vous faire ?',
       [
-        { text: 'Voir les détails', onPress: () => console.log('Voir détails') },
-        { text: 'Réserver', onPress: () => navigation.navigate('BookingForm', { 
+        { text: 'Voir le salon', onPress: () => navigation.navigate('SalonDetail', { salonId: salon.id }) },
+        { text: 'Réserver', onPress: () => navigation.navigate('BookingForm', {
           salon: {
             id: salon.id,
             name: salon.name,
@@ -87,82 +83,46 @@ const CreateBookingScreen = ({ navigation }: any) => {
 
   const formatImageUrl = (photoUrl: string) => {
     if (!photoUrl) return null;
-    
-    console.log('CreateBookingScreen - formatImageUrl input:', photoUrl);
-    
-    // Si l'URL commence par file://, c'est une photo locale (non accessible depuis le web)
-    if (photoUrl.startsWith('file://')) {
-      console.log('CreateBookingScreen - Local file detected, returning null');
-      return null;
-    }
-    
-    // Si l'URL commence déjà par http, la retourner telle quelle
-    if (photoUrl.startsWith('http')) {
-      console.log('CreateBookingScreen - HTTP URL detected:', photoUrl);
-      return photoUrl;
-    }
-  
-    // Construire l'URL de base pour les fichiers statiques (sans /api/v1)
+
+    // Photo locale (file://) : inaccessible depuis le serveur
+    if (photoUrl.startsWith('file://')) return null;
+
+    // URL complète
+    if (photoUrl.startsWith('http')) return photoUrl;
+
+    // URL de base pour les fichiers statiques (sans /api/v1)
     const baseUrl = API_URL.replace('/api/v1', '');
-  
-    // Si l'URL commence par "photos-", construire l'URL complète vers /uploads/photos/
-    if (photoUrl.startsWith('photos-')) {
-      const fullUrl = `${baseUrl}/uploads/photos/${photoUrl}`;
-      console.log('CreateBookingScreen - Photos- URL constructed:', fullUrl);
-      return fullUrl;
+
+    // "photos-…" ou simple nom de fichier : dossier /uploads/photos/
+    if (photoUrl.startsWith('photos-') || !photoUrl.includes('/')) {
+      return `${baseUrl}/uploads/photos/${photoUrl}`;
     }
-  
-    // Si c'est juste un nom de fichier, construire l'URL complète
-    if (!photoUrl.includes('/')) {
-      const fullUrl = `${baseUrl}/uploads/photos/${photoUrl}`;
-      console.log('CreateBookingScreen - Filename URL constructed:', fullUrl);
-      return fullUrl;
-    }
-  
-    // Sinon, ajouter l'URL de base
-    const fullUrl = `${baseUrl}${photoUrl}`;
-    console.log('CreateBookingScreen - Base URL constructed:', fullUrl);
-    return fullUrl;
+
+    return `${baseUrl}${photoUrl}`;
   };
 
   const renderSalonItem = ({ item }: { item: Salon }) => {
     const hasPhotos = item.photos && item.photos.length > 0;
     const imageUrl = hasPhotos ? formatImageUrl(item.photos[0]) : null;
-    
-    console.log('CreateBookingScreen - Rendering salon:', {
-      salonName: item.name,
-      hasPhotos,
-      photosCount: item.photos?.length || 0,
-      firstPhoto: item.photos?.[0],
-      imageUrl
-    });
-    
+
     return (
-      <TouchableOpacity 
+      <TouchableOpacity
         style={styles.salonItem}
+        activeOpacity={0.85}
         onPress={() => handleSalonPress(item)}
       >
-        <View style={styles.salonImageContainer}>
-          <AppImage uri={imageUrl} style={styles.salonImage} />
-        </View>
-        
+        <AppImage uri={imageUrl} style={styles.salonImage} />
+
         <View style={styles.salonInfo}>
           <Text style={styles.salonName} numberOfLines={1}>{item.name}</Text>
           <Text style={styles.salonAddress} numberOfLines={2}>{item.address}</Text>
-          
-          <View style={styles.salonMeta}>
-            {item.average_rating && (
-              <View style={styles.ratingContainer}>
-                <Ionicons name="star" size={12} color="#FFA500" />
-                <Text style={styles.ratingText}>{item.average_rating.toFixed(1)}</Text>
-              </View>
-            )}
-            
-            <View style={styles.distanceContainer}>
-              <Ionicons name="location-outline" size={12} color="#666" />
-              <Text style={styles.distanceText}>2.5 km</Text>
+
+          {item.average_rating ? (
+            <View style={styles.ratingContainer}>
+              <Ionicons name="star" size={13} color={ui.star} />
+              <Text style={styles.ratingText}>{item.average_rating.toFixed(1)}</Text>
             </View>
-          </View>
+          ) : null}
         </View>
       </TouchableOpacity>
     );
@@ -170,39 +130,17 @@ const CreateBookingScreen = ({ navigation }: any) => {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()}>
-            <Ionicons name="arrow-back" size={24} color="#000" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Choisir un salon</Text>
-          <View style={styles.placeholder} />
-        </View>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#6C63FF" />
-          <Text style={styles.loadingText}>Chargement des salons...</Text>
-        </View>
-      </SafeAreaView>
+      <View style={styles.container}>
+        <Loading full />
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color="#000" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Choisir un salon</Text>
-        <View style={styles.placeholder} />
-      </View>
-
+    <View style={styles.container}>
       {error ? (
-        <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle-outline" size={64} color="#ff6b6b" />
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={fetchSalons}>
-            <Text style={styles.retryButtonText}>Réessayer</Text>
-          </TouchableOpacity>
+        <View style={styles.listContainer}>
+          <ErrorBox message={error} onRetry={fetchSalons} />
         </View>
       ) : (
         <FlatList
@@ -212,159 +150,69 @@ const CreateBookingScreen = ({ navigation }: any) => {
           numColumns={2}
           columnWrapperStyle={styles.row}
           contentContainerStyle={styles.listContainer}
+          ListHeaderComponent={<Text style={styles.intro}>Choisissez un salon pour réserver.</Text>}
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name="business-outline" size={64} color="#ccc" />
-              <Text style={styles.emptyText}>Aucun salon disponible</Text>
-            </View>
+            <EmptyState icon="business-outline" title="Aucun salon disponible" text="Réessayez un peu plus tard." />
           }
         />
       )}
-    </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: ui.white,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    flex: 1,
-    textAlign: 'center',
-  },
-  placeholder: {
-    width: 50,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#666',
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 40,
-  },
-  errorText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#ff6b6b',
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-  retryButton: {
-    backgroundColor: '#6C63FF',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  retryButtonText: {
-    color: 'white',
-    fontSize: 14,
-    fontWeight: '600',
+  intro: {
+    ...type.secondary,
+    marginBottom: 14,
   },
   listContainer: {
-    padding: 10,
+    padding: 20,
+    paddingBottom: 40,
   },
   row: {
     justifyContent: 'space-between',
   },
   salonItem: {
     width: ITEM_WIDTH,
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    backgroundColor: ui.white,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: ui.border,
+    marginBottom: GAP,
     overflow: 'hidden',
-  },
-  salonImageContainer: {
-    width: '100%',
-    height: 120,
   },
   salonImage: {
     width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
-  placeholderImage: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#f5f5f5',
-    justifyContent: 'center',
-    alignItems: 'center',
+    height: 120,
+    backgroundColor: ui.surface,
   },
   salonInfo: {
     padding: 12,
   },
   salonName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
+    ...type.headline,
     marginBottom: 4,
   },
   salonAddress: {
-    fontSize: 12,
-    color: '#666',
-    marginBottom: 8,
-    minHeight: 32, // Pour 2 lignes
-  },
-  salonMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    fontSize: 13,
+    color: ui.muted,
+    lineHeight: 18,
+    minHeight: 36, // 2 lignes
   },
   ratingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 4,
+    marginTop: 8,
   },
   ratingText: {
-    fontSize: 11,
-    color: '#666',
-    fontWeight: '500',
-  },
-  distanceContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  distanceText: {
-    fontSize: 11,
-    color: '#666',
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 40,
-  },
-  emptyText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#999',
-    textAlign: 'center',
+    fontSize: 13,
+    color: ui.ink,
+    fontWeight: '600',
   },
 });
 

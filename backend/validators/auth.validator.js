@@ -171,7 +171,7 @@ const validateHairdresserRegister = (req, res, next) => {
       .messages({
         'string.base': 'Le niveau d\'éducation doit être une chaîne de caractères'
       }),
-    hairstyle_ids: Joi.array().items(Joi.number()).optional().default([])
+    hairstyle_ids: Joi.array().items(Joi.string().uuid()).optional().default([])
       .messages({
         'array.base': 'hairstyle_ids doit être un tableau'
       }),

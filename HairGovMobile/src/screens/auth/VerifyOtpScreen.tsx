@@ -1,350 +1,179 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  View, 
-  Text, 
-  TextInput, 
-  TouchableOpacity, 
-  StyleSheet, 
-  KeyboardAvoidingView, 
-  Platform,
-  ActivityIndicator,
-  Alert
+import { useState, useEffect, useRef, ComponentRef } from 'react';
+import {
+  View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, Alert, StatusBar,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/AppNavigator';
+import { ui, radius, type } from '../../theme/ui';
+import { Screen, ScreenHeader, Button, ErrorBox } from '../../components/kit';
 
 type VerifyOtpRouteProp = RouteProp<RootStackParamList, 'VerifyOtp'>;
 
-// Fonction utilitaire pour formater le numéro de téléphone
+const CODE_LENGTH = 6;
+
+// Formate le numéro pour l’affichage : +225 07 74 79 94 26
 const formatPhoneNumber = (phone: string) => {
-  // Formatage basique du numéro de téléphone
-  // Exemple: +225 07 74 79 94 26
   if (!phone) return '';
-  
-  // Supprimer tous les caractères non numériques
   const cleaned = phone.replace(/\D/g, '');
-  
-  // Formater selon la longueur du numéro
   if (cleaned.length > 0) {
-    // Si c'est un numéro international (commence par +)
     if (phone.startsWith('+')) {
       const countryCode = cleaned.substring(0, 3);
       const rest = cleaned.substring(3);
-      return `+${countryCode} ${rest.substring(0, 2)} ${rest.substring(2, 4)} ${rest.substring(4, 6)} ${rest.substring(6, 8)} ${rest.substring(8)}`;
+      return `+${countryCode} ${rest.substring(0, 2)} ${rest.substring(2, 4)} ${rest.substring(4, 6)} ${rest.substring(6, 8)} ${rest.substring(8)}`.trim();
     }
-    // Formatage pour les numéros locaux
     return cleaned.replace(/(\d{2})(?=(\d{2})+(?!\d))/g, '$1 ');
   }
-  
   return phone;
 };
 
 export const VerifyOtpScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<VerifyOtpRouteProp>();
-  
-  const [otp, setOtp] = useState(['', '', '', '', '', '']);
+
+  const [otp, setOtp] = useState<string[]>(Array(CODE_LENGTH).fill(''));
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [resendDisabled, setResendDisabled] = useState(false);
   const [countdown, setCountdown] = useState(30);
+  const inputRefs = useRef<Array<ComponentRef<typeof TextInput> | null>>([]);
 
-  const { email, phone, userId } = route.params;
+  const { email, phone } = route.params;
 
-  // Gérer le compte à rebours pour le renvoi du code
+  // Compte à rebours avant de pouvoir renvoyer le code
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    
     if (resendDisabled && countdown > 0) {
       timer = setTimeout(() => setCountdown(countdown - 1), 1000);
     } else if (countdown === 0) {
       setResendDisabled(false);
     }
-    
     return () => clearTimeout(timer);
   }, [countdown, resendDisabled]);
 
-  const handleVerifyOtp = async () => {
-    const otpCode = otp.join('');
-    
-    if (otpCode.length !== 6) {
-      setError('Veuillez entrer un code OTP valide à 6 chiffres');
+  const handleVerifyOtp = async (code: string = otp.join('')) => {
+    if (code.length !== CODE_LENGTH) {
+      setError('Veuillez saisir le code à 6 chiffres.');
       return;
     }
-    
     setIsLoading(true);
     setError('');
-    
     try {
-      // Ici, vous devrez implémenter l'appel à votre API pour vérifier l'OTP
-      // Par exemple :
-      // const response = await AuthService.verifyOtp(userId, phone, otpCode);
-      
-      // Simulation de la vérification réussie
-      console.log('Vérification du code OTP:', otpCode);
-      
-      // Attendre 1 seconde pour simuler l'appel API
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      // Marquer l'utilisateur comme vérifié
-      // En production, vous devrez appeler votre API pour vérifier le code OTP
-      // et mettre à jour le statut de vérification de l'utilisateur
-      
-      // Rediriger vers l'écran d'accueil ou de connexion
-      Alert.alert(
-        'Vérification réussie', 
-        'Votre compte a été vérifié avec succès !',
-        [
-          {
-            text: 'OK',
-            onPress: () => navigation.navigate('Login')
-          }
-        ]
-      );
-      
-    } catch (error) {
-      console.error('Erreur lors de la vérification du code OTP:', error);
-      setError('Code OTP invalide. Veuillez réessayer.');
+      // TODO : appeler l’API de vérification (POST /auth/verify-phone). Vérification simulée pour l’instant.
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      Alert.alert('Compte vérifié', 'Votre compte a bien été vérifié.', [
+        { text: 'OK', onPress: () => navigation.navigate('Login') },
+      ]);
+    } catch {
+      setError('Code invalide. Veuillez réessayer.');
     } finally {
-      setIsLoading(false);
-    }
-
-    setIsLoading(true);
-    setError('');
-
-    try {
-      // Ici, vous devrez appeler votre API pour vérifier l'OTP
-      // const response = await AuthService.verifyOtp(email || phone, otpCode);
-      
-      // Simulation de la vérification réussie
-      setTimeout(() => {
-        setIsLoading(false);
-        // Rediriger vers l'écran de connexion ou directement connecter l'utilisateur
-        Alert.alert('Succès', 'Votre compte a été vérifié avec succès !');
-        navigation.navigate('Login');
-      }, 1000);
-      
-    } catch (error) {
-      console.error('Erreur lors de la vérification du code:', error);
-      setError('Code OTP invalide. Veuillez réessayer.');
       setIsLoading(false);
     }
   };
 
   const handleResendOtp = async () => {
     try {
-      setResendDisabled(true); +
+      setResendDisabled(true);
       setCountdown(30);
       setError('');
-      
-      
-      console.log('Demande de renvoi du code OTP à:', phone);
-      
-      // Simulation du renvoi du code
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      Alert.alert(
-        'Code renvoyé', 
-        'Un nouveau code de vérification a été envoyé à votre numéro de téléphone.'
-      );
-    } catch (error) {
-      console.error('Erreur lors du renvoi du code:', error);
-      setError('Une erreur est survenue lors du renvoi du code. Veuillez réessayer.');
+      // TODO : appeler l’API de renvoi (POST /auth/resend-otp). Renvoi simulé pour l’instant.
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      Alert.alert('Code renvoyé', 'Un nouveau code vous a été envoyé par SMS.');
+    } catch {
+      setError('Le code n’a pas pu être renvoyé. Veuillez réessayer.');
     }
   };
 
   const handleOtpChange = (value: string, index: number) => {
     if (isNaN(Number(value))) return;
-    
     const newOtp = [...otp];
     newOtp[index] = value;
     setOtp(newOtp);
-    
-    // Passer au champ suivant si un chiffre est entré
-    if (value && index < 3) {
-      const nextInput = inputRefs.current[index + 1];
-      if (nextInput) {
-        nextInput.focus();
-      }
-    }
-    
-    // Soumettre automatiquement si le dernier chiffre est entré
-    if (index === 3 && value) {
-      handleVerifyOtp();
-    }
+
+    if (value && index < CODE_LENGTH - 1) inputRefs.current[index + 1]?.focus();
+    // Dernier chiffre saisi : vérification automatique
+    if (value && index === CODE_LENGTH - 1) handleVerifyOtp(newOtp.join(''));
   };
 
   const handleKeyPress = (e: any, index: number) => {
     if (e.nativeEvent.key === 'Backspace' && !otp[index] && index > 0) {
-      // Revenir au champ précédent lors de la suppression
-      const prevInput = inputRefs.current[index - 1];
-      if (prevInput) {
-        prevInput.focus();
-      }
+      inputRefs.current[index - 1]?.focus();
     }
   };
 
-  const inputRefs = React.useRef<Array<React.ComponentRef<typeof TextInput> | null>>([]);
-
   return (
-    <KeyboardAvoidingView 
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={styles.container}
-    >
-      <View style={styles.header}>
-        <TouchableOpacity 
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Ionicons name="arrow-back" size={24} color="#333" />
-        </TouchableOpacity>
-        <Text style={styles.title}>Vérification</Text>
-      </View>
+    <Screen edges={['top', 'bottom']}>
+      <StatusBar barStyle="dark-content" />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScreenHeader onBack={() => navigation.goBack()} />
 
-      <View style={styles.content}>
-        <Text style={styles.subtitle}>
-          Entrez le code à 6 chiffres envoyé au {phone ? formatPhoneNumber(phone) : email}
-        </Text>
+        <View style={styles.body}>
+          <Text style={type.display}>Vérification</Text>
+          <Text style={[type.body, styles.subtitle]}>
+            Saisissez le code à 6 chiffres envoyé au{' '}
+            <Text style={styles.target}>{phone ? formatPhoneNumber(phone) : email}</Text>.
+          </Text>
 
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          <View style={styles.otpRow}>
+            {otp.map((digit, index) => (
+              <TextInput
+                key={index}
+                ref={(ref) => { inputRefs.current[index] = ref; }}
+                style={[styles.otpInput, digit ? styles.otpInputFilled : null]}
+                value={digit}
+                onChangeText={(value) => handleOtpChange(value, index)}
+                onKeyPress={(e) => handleKeyPress(e, index)}
+                keyboardType="number-pad"
+                maxLength={1}
+                selectTextOnFocus
+                autoFocus={index === 0}
+              />
+            ))}
+          </View>
 
-        <View style={styles.otpContainer}>
-          {[0, 1, 2, 3, 4, 5].map((index) => (
-            <TextInput
-              key={index}
-              ref={(ref) => {
-                if (ref && !inputRefs.current.includes(ref)) {
-                  inputRefs.current[index] = ref;
-                }
-              }}
-              style={[styles.otpInput, otp[index] ? styles.otpInputFilled : null]}
-              value={otp[index]}
-              onChangeText={(value) => handleOtpChange(value, index)}
-              onKeyPress={(e) => handleKeyPress(e, index)}
-              keyboardType="number-pad"
-              maxLength={1}
-              selectTextOnFocus
-            />
-          ))}
+          {error ? <ErrorBox message={error} /> : null}
+
+          <View style={styles.resendRow}>
+            <Text style={styles.resendText}>Vous n’avez pas reçu de code ? </Text>
+            <TouchableOpacity onPress={handleResendOtp} disabled={resendDisabled} hitSlop={8}>
+              <Text style={[styles.resendLink, resendDisabled && styles.resendLinkDisabled]}>
+                {resendDisabled ? `Renvoyer (${countdown} s)` : 'Renvoyer'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
-        <TouchableOpacity
-          style={[styles.button, isLoading ? styles.buttonDisabled : null]}
-          onPress={handleVerifyOtp}
-          disabled={isLoading}
-        >
-          {isLoading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.buttonText}>Vérifier</Text>
-          )}
-        </TouchableOpacity>
-
-        <View style={styles.resendContainer}>
-          <Text style={styles.resendText}>Vous n'avez pas reçu de code ? </Text>
-          <TouchableOpacity 
-            onPress={handleResendOtp} 
-            disabled={resendDisabled}
-          >
-            <Text style={[styles.resendLink, resendDisabled && styles.resendLinkDisabled]}>
-              {resendDisabled ? `Renvoyer (${countdown}s)` : 'Renvoyer'}
-            </Text>
-          </TouchableOpacity>
+        <View style={styles.footer}>
+          <Button label="Vérifier" onPress={() => handleVerifyOtp()} loading={isLoading} />
         </View>
-      </View>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    paddingTop: 60,
-    backgroundColor: '#fff',
-  },
-  backButton: {
-    marginRight: 16,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  content: {
-    flex: 1,
-    padding: 24,
-    paddingTop: 40,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#666',
-    marginBottom: 32,
-    textAlign: 'center',
-  },
-  otpContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 32,
-  },
+  body: { flex: 1, paddingHorizontal: 20, paddingTop: 8 },
+  subtitle: { marginTop: 10, color: ui.muted },
+  target: { color: ui.ink, fontWeight: '700' },
+  otpRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 32, marginBottom: 24 },
   otpInput: {
-    width: 60,
+    flex: 1,
     height: 60,
+    borderRadius: radius.md,
+    backgroundColor: ui.surface,
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: ui.surface,
     textAlign: 'center',
     fontSize: 24,
-    fontWeight: 'bold',
-    color: '#333',
-    backgroundColor: '#f9f9f9',
+    fontWeight: '800',
+    color: ui.ink,
   },
-  otpInputFilled: {
-    borderColor: '#6c63ff',
-    backgroundColor: '#f0eeff',
-  },
-  button: {
-    backgroundColor: '#6c63ff',
-    padding: 16,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  buttonDisabled: {
-    opacity: 0.7,
-  },
-  buttonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  resendContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  resendText: {
-    color: '#666',
-  },
-  resendLink: {
-    color: '#6c63ff',
-    fontWeight: 'bold',
-  },
-  resendLinkDisabled: {
-    color: '#999',
-  },
-  errorText: {
-    color: '#ff3b30',
-    textAlign: 'center',
-    marginBottom: 16,
-  },
+  otpInputFilled: { borderColor: ui.primary, backgroundColor: ui.primarySoft },
+  resendRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 20 },
+  resendText: { fontSize: 15, color: ui.ink },
+  resendLink: { fontSize: 15, fontWeight: '700', color: ui.primary },
+  resendLinkDisabled: { color: ui.muted },
+  footer: { paddingHorizontal: 20, paddingBottom: 10 },
 });
 
 export default VerifyOtpScreen;

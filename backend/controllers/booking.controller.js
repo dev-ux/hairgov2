@@ -999,15 +999,28 @@ exports.getClientHistory = async (req, res) => {
  */
 exports.getHairdresserHistory = async (req, res) => {
   try {
-    const { page = 1, limit = 20 } = req.query;
+    const { page = 1, limit = 20, status } = req.query;
     const offset = (page - 1) * limit;
 
     const hairdresser = await Hairdresser.findOne({
       where: { user_id: req.userId }
     });
 
+    if (!hairdresser) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'HAIRDRESSER_NOT_FOUND', message: 'Profil coiffeur introuvable' }
+      });
+    }
+
+    // ?status=accepted,in_progress pour l'agenda
+    const where = { hairdresser_id: hairdresser.id };
+    if (status) {
+      where.status = { [Op.in]: String(status).split(',').map(x => x.trim()).filter(Boolean) };
+    }
+
     const { count, rows } = await Booking.findAndCountAll({
-      where: { hairdresser_id: hairdresser.id },
+      where,
       include: [{
         model: Hairstyle,
         as: 'hairstyle'

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, ActivityIndicator,
-  Dimensions, Linking, StatusBar, LayoutAnimation, Platform, UIManager,
+  Dimensions, Linking, StatusBar, LayoutAnimation, Platform, UIManager, TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,6 +34,16 @@ interface Salon {
   distance?: number;
   hairdresser?: { id: string; full_name: string; profile_photo: string | null };
 }
+
+interface Hairdresser {
+  id: string;
+  profession?: string;
+  average_rating?: number;
+  user?: { full_name: string; profile_photo: string | null };
+}
+
+const normalize = (t?: string | null) =>
+  (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const FAQ = [
   {
@@ -86,6 +96,8 @@ export default function ClientHomeScreen() {
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [address, setAddress] = useState<string | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [query, setQuery] = useState('');
+  const [hairdressers, setHairdressers] = useState<Hairdresser[] | null>(null);
 
   useEffect(() => {
     AsyncStorage.getItem('userData')
@@ -140,6 +152,22 @@ export default function ClientHomeScreen() {
 
   useEffect(() => { fetchSalons(); }, [fetchSalons]);
 
+  // Coiffeurs chargés au premier usage de la recherche
+  const loadHairdressers = useCallback(async () => {
+    if (hairdressers !== null) return;
+    try {
+      const res = await fetch(`${API_URL}/hairdressers?limit=50`);
+      const data = await res.json();
+      setHairdressers(Array.isArray(data?.data?.hairdressers) ? data.data.hairdressers : []);
+    } catch {
+      setHairdressers([]);
+    }
+  }, [hairdressers]);
+
+  useEffect(() => {
+    if (query.trim()) loadHairdressers();
+  }, [query, loadHairdressers]);
+
   // Les administrateurs gardent l'ancien accueil (gestion des coiffures)
   if (userType === 'admin') return <HomeScreen />;
 
@@ -151,6 +179,15 @@ export default function ClientHomeScreen() {
     })
     .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))
     .slice(0, 6);
+
+  const q = normalize(query.trim());
+  const searching = q.length > 0;
+  const salonResults = searching
+    ? salons.filter((s) => normalize(s.name).includes(q) || normalize(s.address).includes(q) || normalize(s.hairdresser?.full_name).includes(q))
+    : [];
+  const hairdresserResults = searching && hairdressers
+    ? hairdressers.filter((h) => normalize(h.user?.full_name).includes(q) || normalize(h.profession).includes(q))
+    : [];
 
   const toggleFaq = (i: number) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -164,7 +201,7 @@ export default function ClientHomeScreen() {
       {/* Bandeau géolocalisation */}
       {locationGranted === false ? (
         <View style={[styles.banner, { paddingTop: insets.top + 12 }]}>
-          <Ionicons name="location-outline" size={26} color="#fff" />
+          <Ionicons name="location-outline" size={26} color={ui.white} />
           <Text style={styles.bannerText}>
             Votre adresse est-elle à jour ? Activez la géolocalisation pour voir les coiffeurs autour de vous.
           </Text>
@@ -173,10 +210,10 @@ export default function ClientHomeScreen() {
           </TouchableOpacity>
         </View>
       ) : (
-        <View style={{ height: insets.top, backgroundColor: '#fff' }} />
+        <View style={{ height: insets.top, backgroundColor: ui.white }} />
       )}
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 32 }}>
         {/* Adresse + recherche */}
         <View style={styles.header}>
           <Text style={styles.headerLabel}>Rendez-vous près de</Text>
@@ -188,14 +225,71 @@ export default function ClientHomeScreen() {
             <Ionicons name="chevron-down" size={20} color={ui.ink} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.search} activeOpacity={0.8} onPress={() => navigation.navigate('Barber')}>
+          <View style={styles.search}>
             <Ionicons name="search" size={22} color={ui.ink} />
-            <Text style={styles.searchText} numberOfLines={1}>Rechercher un coiffeur, un salon…</Text>
-          </TouchableOpacity>
+            <TextInput
+              style={styles.searchInput}
+              value={query}
+              onChangeText={setQuery}
+              onFocus={loadHairdressers}
+              placeholder="Rechercher un coiffeur, un salon…"
+              placeholderTextColor={ui.muted}
+              returnKeyType="search"
+              autoCorrect={false}
+              clearButtonMode="never"
+            />
+            {query.length > 0 && (
+              <TouchableOpacity onPress={() => setQuery('')} hitSlop={10}>
+                <Ionicons name="close-circle" size={20} color={ui.muted} />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
 
         <View style={styles.divider} />
 
+        {searching ? (
+          <View style={styles.results}>
+            <Text style={styles.resultsTitle}>Salons</Text>
+            {loading ? <ActivityIndicator color={ui.primary} style={{ marginVertical: 16 }} /> : salonResults.length === 0 ? (
+              <Text style={styles.noResult}>Aucun salon ne correspond à « {query.trim()} ».</Text>
+            ) : salonResults.map((s) => (
+              <TouchableOpacity key={s.id} style={styles.resultRow} activeOpacity={0.7} onPress={() => navigation.navigate('SalonDetail', { salonId: s.id })}>
+                <AppImage uri={imageUrl(s.photos?.[0])} style={styles.resultImage} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.resultName} numberOfLines={1}>{s.name}</Text>
+                  <Text style={styles.resultMeta} numberOfLines={1}>{s.address}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={ui.muted} />
+              </TouchableOpacity>
+            ))}
+
+            <Text style={[styles.resultsTitle, { marginTop: 26 }]}>Coiffeurs</Text>
+            {hairdressers === null ? <ActivityIndicator color={ui.primary} style={{ marginVertical: 16 }} /> : hairdresserResults.length === 0 ? (
+              <Text style={styles.noResult}>Aucun coiffeur ne correspond à « {query.trim()} ».</Text>
+            ) : hairdresserResults.map((h) => {
+              const photo = imageUrl(h.user?.profile_photo);
+              return (
+                <TouchableOpacity key={h.id} style={styles.resultRow} activeOpacity={0.7} onPress={() => navigation.navigate('BarberDetail', { barberId: String(h.id) })}>
+                  {photo ? (
+                    <Image source={{ uri: photo }} style={[styles.resultImage, { borderRadius: 28 }]} />
+                  ) : (
+                    <View style={[styles.resultImage, styles.avatarFallback, { borderRadius: 28 }]}>
+                      <Text style={styles.avatarText}>{initials(h.user?.full_name)}</Text>
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.resultName} numberOfLines={1}>{h.user?.full_name ?? 'Coiffeur'}</Text>
+                    <Text style={styles.resultMeta} numberOfLines={1}>
+                      {h.profession ?? 'Coiffeur'}{h.average_rating ? `  •  ★ ${Number(h.average_rating).toFixed(1)}` : ''}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color={ui.muted} />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ) : (<>
         {/* Salons à proximité */}
         <Text style={styles.sectionTitle}>Salons à proximité</Text>
         {loading ? (
@@ -220,7 +314,7 @@ export default function ClientHomeScreen() {
                 >
                   <View>
                     <AppImage uri={imageUrl(s.photos?.[0])} style={styles.cardImage} />
-                    <FavoriteButton itemId={s.id} itemType="salon" size={26} style={styles.cardFav} />
+                    <FavoriteButton itemId={s.id} itemType="salon" size={22} onPhoto style={styles.cardFav} />
                   </View>
                   <View style={styles.cardInfo}>
                     {avatar ? (
@@ -246,7 +340,7 @@ export default function ClientHomeScreen() {
 
         <TouchableOpacity style={styles.allButton} activeOpacity={0.85} onPress={() => navigation.navigate('AllSalons')}>
           <Text style={styles.allButtonText}>Voir tous les salons</Text>
-          <Ionicons name="arrow-forward" size={20} color="#fff" />
+          <Ionicons name="arrow-forward" size={20} color={ui.white} />
         </TouchableOpacity>
 
         <View style={styles.divider} />
@@ -268,7 +362,7 @@ export default function ClientHomeScreen() {
         {/* Support */}
         <View style={styles.supportCard}>
           <View style={styles.cardTitleRow}>
-            <Ionicons name="chatbubble-ellipses-outline" size={26} color="#fff" />
+            <Ionicons name="chatbubble-ellipses-outline" size={26} color={ui.white} />
             <Text style={styles.supportTitle}>Support client</Text>
           </View>
           <Text style={styles.supportText}>Un problème ? Une question ? L’équipe Scizz est là pour vous aider !</Text>
@@ -291,24 +385,25 @@ export default function ClientHomeScreen() {
           <TouchableOpacity
             style={styles.proButton}
             activeOpacity={0.85}
-            onPress={() => navigation.navigate('Login', { userType: 'coiffeur' })}
+            onPress={() => navigation.navigate('ProIntro')}
           >
             <Text style={styles.proButtonText}>Passer au mode pro</Text>
           </TouchableOpacity>
         </View>
+        </>)}
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#fff' },
+  root: { flex: 1, backgroundColor: ui.white },
 
   banner: {
     backgroundColor: ui.ink, flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: 18, paddingBottom: 16, gap: 14,
   },
-  bannerText: { flex: 1, color: '#fff', fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  bannerText: { flex: 1, color: ui.white, fontSize: 14, lineHeight: 20, fontWeight: '500' },
   bannerAction: { color: ui.primaryOnDark, fontSize: 17, fontWeight: '800' },
 
   header: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 20 },
@@ -319,7 +414,15 @@ const styles = StyleSheet.create({
     marginTop: 18, height: 54, borderRadius: 27, backgroundColor: ui.surface,
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 12,
   },
-  searchText: { flex: 1, fontSize: 16, color: ui.muted },
+  searchInput: { flex: 1, fontSize: 16, color: ui.ink, height: '100%' },
+
+  results: { paddingHorizontal: 20, paddingTop: 16 },
+  resultsTitle: { fontSize: 20, fontWeight: '800', color: ui.ink, marginBottom: 10 },
+  resultRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 },
+  resultImage: { width: 56, height: 56, borderRadius: 14, backgroundColor: ui.surface },
+  resultName: { fontSize: 16, fontWeight: '700', color: ui.ink },
+  resultMeta: { fontSize: 14, color: ui.muted, marginTop: 2 },
+  noResult: { fontSize: 15, color: ui.muted, paddingVertical: 6 },
 
   divider: { height: 1, backgroundColor: ui.border, marginVertical: 8 },
   sectionTitle: { fontSize: 24, fontWeight: '800', color: ui.ink, paddingHorizontal: 20, marginTop: 22, marginBottom: 18, letterSpacing: -0.3 },
@@ -344,24 +447,24 @@ const styles = StyleSheet.create({
     alignSelf: 'center', marginTop: 18, marginBottom: 22, height: 54, borderRadius: 27,
     backgroundColor: ui.ink, paddingHorizontal: 30, flexDirection: 'row', alignItems: 'center', gap: 10,
   },
-  allButtonText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  allButtonText: { color: ui.white, fontSize: 17, fontWeight: '700' },
 
   faq: { marginHorizontal: 20, borderRadius: 20, backgroundColor: ui.surface, overflow: 'hidden' },
-  faqSeparator: { borderTopWidth: 1, borderTopColor: '#E6E6EA' },
+  faqSeparator: { borderTopWidth: 1, borderTopColor: ui.disabled },
   faqRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 20, gap: 12 },
   faqQuestion: { flex: 1, fontSize: 16, fontWeight: '600', color: ui.ink, lineHeight: 22 },
   faqAnswer: { paddingHorizontal: 20, paddingBottom: 20, marginTop: -6, fontSize: 15, lineHeight: 22, color: ui.muted },
 
   cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   supportCard: { marginHorizontal: 20, marginTop: 30, borderRadius: 22, backgroundColor: ui.ink, padding: 22 },
-  supportTitle: { color: '#fff', fontSize: 22, fontWeight: '800' },
-  supportText: { color: '#B7B6C2', fontSize: 16, lineHeight: 23, marginTop: 14 },
-  supportButton: { marginTop: 22, height: 52, borderRadius: 26, backgroundColor: '#3A3848', alignItems: 'center', justifyContent: 'center' },
-  supportButtonText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  supportTitle: { color: ui.white, fontSize: 22, fontWeight: '800' },
+  supportText: { color: ui.onDarkMuted, fontSize: 16, lineHeight: 23, marginTop: 14 },
+  supportButton: { marginTop: 22, height: 52, borderRadius: 26, backgroundColor: ui.inkSoft, alignItems: 'center', justifyContent: 'center' },
+  supportButtonText: { color: ui.white, fontSize: 17, fontWeight: '700' },
 
   proCard: { marginHorizontal: 20, marginTop: 16, borderRadius: 22, backgroundColor: ui.surface, padding: 22 },
   proTitle: { color: ui.ink, fontSize: 22, fontWeight: '800' },
   proText: { color: ui.muted, fontSize: 16, lineHeight: 23, marginTop: 14 },
   proButton: { marginTop: 22, height: 52, borderRadius: 26, backgroundColor: ui.primary, alignItems: 'center', justifyContent: 'center' },
-  proButtonText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  proButtonText: { color: ui.white, fontSize: 17, fontWeight: '700' },
 });

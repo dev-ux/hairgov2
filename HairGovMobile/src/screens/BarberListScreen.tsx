@@ -5,20 +5,19 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  ActivityIndicator,
-  TextInput,
   RefreshControl,
-  Dimensions,
 } from 'react-native';
-import { AppImage } from '../components/AppImage';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { API_URL } from '../config/constants';
+import { AppImage } from '../components/AppImage';
 import { FavoriteButton } from '../components/FavoriteButton';
+import {
+  Screen, TextField, Chip, Card, Badge, EmptyState, Loading, ErrorBox,
+} from '../components/kit';
+import { ui, type } from '../theme/ui';
 
 type BarberListScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Barber'>;
 
@@ -39,9 +38,6 @@ interface Hairdresser {
     profile_photo: string | null;
   };
 }
-
-const { width } = Dimensions.get('window');
-const CARD_WIDTH = (width - 48) / 2;
 
 const BarberListScreen: React.FC = () => {
   const [hairdressers, setHairdressers] = useState<Hairdresser[]>([]);
@@ -77,7 +73,7 @@ const BarberListScreen: React.FC = () => {
         setHairdressers([]);
       }
     } catch {
-      setError('Impossible de charger la liste des coiffeurs.');
+      setError('Impossible de charger les coiffeurs.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -97,8 +93,6 @@ const BarberListScreen: React.FC = () => {
     return matchSearch && (!filterAvailable || h.is_available);
   });
 
-  const availableCount = hairdressers.filter((h) => h.is_available).length;
-
   const renderItem = ({ item }: { item: Hairdresser }) => {
     const barberId = String(item.id);
     const photoUri = item.profile_photo && !item.profile_photo.startsWith('file://')
@@ -106,319 +100,120 @@ const BarberListScreen: React.FC = () => {
       : null;
 
     return (
-      <TouchableOpacity
-        style={styles.card}
-        onPress={() => navigation.navigate('BarberDetail', { barberId })}
-        activeOpacity={0.85}
-      >
-        {/* Favorite button */}
-        <View style={styles.favoriteBtn}>
-          <FavoriteButton itemId={item.id} itemType="hairdresser" size={14} />
-        </View>
-
-        {/* Avatar */}
-        <View style={styles.avatarWrapper}>
-          <View style={[styles.avatarRing, { borderColor: item.is_available ? '#4CAF50' : '#ddd' }]}>
-            <AppImage uri={photoUri} style={styles.avatar} />
+      <Card style={styles.card} onPress={() => navigation.navigate('BarberDetail', { barberId })}>
+        <AppImage uri={photoUri} style={styles.avatar} />
+        <View style={{ flex: 1 }}>
+          <Text style={type.headline} numberOfLines={1}>{item.full_name}</Text>
+          <Text style={styles.meta} numberOfLines={1}>
+            {item.profession || 'Coiffeur'}{item.address ? `  •  ${item.address}` : ''}
+          </Text>
+          <View style={styles.infoRow}>
+            <Ionicons name="star" size={13} color={ui.star} />
+            <Text style={styles.rating}>{(item.average_rating || 0).toFixed(1)}</Text>
+            <Text style={styles.jobs}>· {item.total_jobs} prestation{item.total_jobs > 1 ? 's' : ''}</Text>
           </View>
-          <View style={[styles.availDot, { backgroundColor: item.is_available ? '#4CAF50' : '#bbb' }]} />
+          <View style={{ marginTop: 8 }}>
+            <Badge
+              label={item.is_available ? 'Disponible' : 'Indisponible'}
+              tone={item.is_available ? 'success' : 'neutral'}
+            />
+          </View>
         </View>
-
-        {/* Info */}
-        <Text style={styles.cardName} numberOfLines={1}>{item.full_name}</Text>
-
-        <View style={styles.professionChip}>
-          <Ionicons name="cut" size={10} color="#6C63FF" />
-          <Text style={styles.professionText} numberOfLines={1}>{item.profession || 'Coiffeur'}</Text>
-        </View>
-
-        {/* Rating */}
-        <View style={styles.ratingRow}>
-          <Ionicons name="star" size={13} color="#FF9800" />
-          <Text style={styles.ratingNum}>{(item.average_rating || 0).toFixed(1)}</Text>
-          <Text style={styles.ratingJobs}>· {item.total_jobs} jobs</Text>
-        </View>
-
-        {/* Availability label */}
-        <Text style={[styles.availLabel, { color: item.is_available ? '#4CAF50' : '#bbb' }]}>
-          {item.is_available ? 'Disponible' : 'Indisponible'}
-        </Text>
-      </TouchableOpacity>
+        <FavoriteButton itemId={item.id} itemType="hairdresser" size={22} />
+      </Card>
     );
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <LinearGradient colors={['#6C63FF', '#8B84FF']} style={styles.header}>
-          <Text style={styles.headerTitle}>Nos Coiffeurs</Text>
-        </LinearGradient>
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color="#6C63FF" />
-          <Text style={styles.loadingText}>Chargement...</Text>
+  const renderBody = () => {
+    if (loading) return <Loading full />;
+    if (error) {
+      return (
+        <View style={styles.padded}>
+          <ErrorBox message={error} onRetry={() => { setLoading(true); fetchHairdressers(); }} />
         </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (error) {
-    return (
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <LinearGradient colors={['#6C63FF', '#8B84FF']} style={styles.header}>
-          <Text style={styles.headerTitle}>Nos Coiffeurs</Text>
-        </LinearGradient>
-        <View style={styles.centered}>
-          <View style={styles.errorIconWrap}>
-            <Ionicons name="wifi-outline" size={40} color="#6C63FF" />
-          </View>
-          <Text style={styles.errorTitle}>Connexion impossible</Text>
-          <Text style={styles.errorSubtext}>{error}</Text>
-          <TouchableOpacity style={styles.retryBtn} onPress={fetchHairdressers}>
-            <Text style={styles.retryText}>Réessayer</Text>
-          </TouchableOpacity>
+      );
+    }
+    if (filtered.length === 0) {
+      return (
+        <View style={styles.padded}>
+          <EmptyState
+            icon="cut-outline"
+            title="Aucun coiffeur trouvé"
+            text={searchQuery || filterAvailable ? 'Essayez d’autres mots-clés ou retirez le filtre.' : 'Aucun coiffeur n’est inscrit pour le moment.'}
+          />
         </View>
-      </SafeAreaView>
+      );
+    }
+    return (
+      <FlatList
+        data={filtered}
+        renderItem={renderItem}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.list}
+        ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ui.primary} colors={[ui.primary]} />
+        }
+      />
     );
-  }
+  };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
-      <LinearGradient
-        colors={['#6C63FF', '#8B84FF']}
-        style={styles.header}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0 }}
-      >
-        <View style={styles.headerTop}>
-          <View>
-            <Text style={styles.headerTitle}>Nos Coiffeurs</Text>
-            <Text style={styles.headerSub}>
-              {hairdressers.length} coiffeur{hairdressers.length > 1 ? 's' : ''} · {availableCount} disponible{availableCount > 1 ? 's' : ''}
-            </Text>
-          </View>
-          <TouchableOpacity style={styles.refreshBtn} onPress={onRefresh}>
-            <Ionicons name="refresh-outline" size={20} color="#fff" />
-          </TouchableOpacity>
-        </View>
-
-        {/* Search bar */}
-        <View style={styles.searchBar}>
-          <Ionicons name="search-outline" size={18} color="#999" />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Rechercher un coiffeur..."
-            placeholderTextColor="#bbb"
+    <Screen>
+      <View style={styles.header}>
+        <Text style={type.display}>Recherche</Text>
+        <View style={{ marginTop: 16 }}>
+          <TextField
+            icon="search"
+            placeholder="Rechercher un coiffeur, un quartier…"
             value={searchQuery}
             onChangeText={setSearchQuery}
             returnKeyType="search"
+            autoCorrect={false}
+            right={searchQuery.length > 0 ? (
+              <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={10}>
+                <Ionicons name="close-circle" size={20} color={ui.muted} />
+              </TouchableOpacity>
+            ) : undefined}
           />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={18} color="#bbb" />
-            </TouchableOpacity>
+        </View>
+        <View style={styles.filterRow}>
+          <Chip
+            label="Tous"
+            active={!filterAvailable}
+            onPress={() => setFilterAvailable(false)}
+          />
+          <Chip
+            label="Disponibles"
+            icon="checkmark-circle-outline"
+            active={filterAvailable}
+            onPress={() => setFilterAvailable(true)}
+          />
+          <View style={{ flex: 1 }} />
+          {!loading && !error && (
+            <Text style={type.caption}>{filtered.length} résultat{filtered.length > 1 ? 's' : ''}</Text>
           )}
         </View>
-      </LinearGradient>
-
-      {/* Filter chip */}
-      <View style={styles.filterRow}>
-        <TouchableOpacity
-          style={[styles.chip, filterAvailable && styles.chipActive]}
-          onPress={() => setFilterAvailable(!filterAvailable)}
-        >
-          <View style={[styles.chipDot, { backgroundColor: filterAvailable ? '#4CAF50' : '#bbb' }]} />
-          <Text style={[styles.chipText, filterAvailable && styles.chipTextActive]}>
-            Disponibles seulement
-          </Text>
-        </TouchableOpacity>
-        <Text style={styles.resultCount}>{filtered.length} résultat{filtered.length > 1 ? 's' : ''}</Text>
       </View>
-
-      {/* List */}
-      {filtered.length === 0 ? (
-        <View style={styles.centered}>
-          <View style={styles.emptyIconWrap}>
-            <Ionicons name="cut-outline" size={40} color="#6C63FF" />
-          </View>
-          <Text style={styles.emptyTitle}>Aucun coiffeur trouvé</Text>
-          <Text style={styles.emptySubtext}>Essayez d'autres mots-clés</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={filtered}
-          renderItem={renderItem}
-          keyExtractor={(item) => item.id}
-          numColumns={2}
-          contentContainerStyle={styles.grid}
-          columnWrapperStyle={styles.row}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#6C63FF']} />
-          }
-        />
-      )}
-    </SafeAreaView>
+      {renderBody()}
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6fa' },
-
-  header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20 },
-  headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  headerTitle: { fontSize: 22, fontWeight: '800', color: '#fff' },
-  headerSub: { fontSize: 13, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
-  refreshBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    height: 46,
-    gap: 10,
-  },
-  searchInput: { flex: 1, fontSize: 15, color: '#333' },
-
-  filterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#f5f5f5',
-    borderWidth: 1,
-    borderColor: '#eee',
-  },
-  chipActive: { backgroundColor: '#E8F5E9', borderColor: '#4CAF50' },
-  chipDot: { width: 8, height: 8, borderRadius: 4 },
-  chipText: { fontSize: 13, color: '#888', fontWeight: '500' },
-  chipTextActive: { color: '#388E3C', fontWeight: '700' },
-  resultCount: { fontSize: 12, color: '#aaa', fontWeight: '500' },
-
-  grid: { padding: 16, paddingBottom: 24 },
-  row: { gap: 12, marginBottom: 12 },
-
-  card: {
-    width: CARD_WIDTH,
-    backgroundColor: '#fff',
-    borderRadius: 18,
-    padding: 14,
-    alignItems: 'center',
-    shadowColor: '#6C63FF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-
-  favoriteBtn: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    zIndex: 10,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    borderRadius: 14,
-    padding: 4,
-  },
-
-  avatarWrapper: { position: 'relative', marginBottom: 10, marginTop: 4 },
-  avatarRing: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    borderWidth: 2.5,
-    overflow: 'hidden',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatar: { width: '100%', height: '100%' },
-  avatarPlaceholder: { width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' },
-  availDot: {
-    position: 'absolute',
-    bottom: 2,
-    right: 2,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: '#fff',
-  },
-
-  cardName: { fontSize: 14, fontWeight: '700', color: '#1a1a2e', textAlign: 'center', marginBottom: 5 },
-
-  professionChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#EEF0FF',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-    marginBottom: 8,
-  },
-  professionText: { fontSize: 11, color: '#6C63FF', fontWeight: '600' },
-
-  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 6 },
-  ratingNum: { fontSize: 13, fontWeight: '700', color: '#1a1a2e' },
-  ratingJobs: { fontSize: 11, color: '#aaa' },
-
-  availLabel: { fontSize: 11, fontWeight: '600' },
-
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 12 },
-  loadingText: { fontSize: 14, color: '#999' },
-
-  errorIconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#EEF0FF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  errorTitle: { fontSize: 17, fontWeight: '700', color: '#333' },
-  errorSubtext: { fontSize: 13, color: '#999', textAlign: 'center' },
-  retryBtn: {
-    marginTop: 4,
-    backgroundColor: '#6C63FF',
-    paddingHorizontal: 24,
-    paddingVertical: 10,
-    borderRadius: 20,
-  },
-  retryText: { color: '#fff', fontWeight: '700', fontSize: 14 },
-
-  emptyIconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#EEF0FF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  emptyTitle: { fontSize: 17, fontWeight: '700', color: '#333' },
-  emptySubtext: { fontSize: 13, color: '#999' },
+  header: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4 },
+  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: -4, marginBottom: 8 },
+  padded: { paddingHorizontal: 20, paddingTop: 8 },
+  list: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 32 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: ui.surface },
+  meta: { ...type.secondary, marginTop: 2 },
+  infoRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
+  rating: { fontSize: 13, fontWeight: '700', color: ui.ink },
+  jobs: { fontSize: 13, color: ui.muted },
 });
 
 export default BarberListScreen;
