@@ -11,7 +11,6 @@ import WelcomeScreen from '../screens/WelcomeScreen';
 import { ui, headerOptions } from '../theme/ui';
 import MapScreen from '../screens/MapScreen';
 import { RegisterScreen } from '../screens/auth/RegisterScreen';
-import { VerifyOtpScreen } from '../screens/auth/VerifyOtpScreen';
 import BookingScreen from '../screens/BookingScreen';
 import CreateBookingScreen from '../screens/CreateBookingScreen';
 import BookingFormScreen from '../screens/BookingFormScreen';
@@ -57,7 +56,6 @@ export type RootStackParamList = {
   Account: undefined;
   Login: { userType?: 'client' | 'coiffeur' } | undefined;
   Register: { userType?: 'client' | 'coiffeur' };
-  VerifyOtp: { email?: string; phone: string; userId?: string };
   ForgotPassword: undefined;
   Main: undefined;
   BarberHome: undefined;
@@ -224,14 +222,6 @@ export const AppNavigator = () => {
         <Stack.Screen 
           name="Register" 
           component={RegisterScreen}
-          options={{
-            animation: 'slide_from_right',
-            headerShown: false,
-          }}
-        />
-        <Stack.Screen 
-          name="VerifyOtp" 
-          component={VerifyOtpScreen}
           options={{
             animation: 'slide_from_right',
             headerShown: false,

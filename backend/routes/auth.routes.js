@@ -4,6 +4,7 @@ const router = express.Router();
 const authController = require('../controllers/auth.controller');
 const { validateRegister, validateLogin, validateAdminRegister, validateHairdresserRegister } = require('../validators/auth.validator');
 const { authenticate } = require('../middleware/auth.middleware');
+const emailVerification = require('../controllers/emailVerification.controller');
 const { uploadProfilePhoto } = require('../middleware/upload.middleware');
 
 /**
@@ -19,6 +20,14 @@ router.post('/register/client', validateRegister, authController.registerClient)
  * @access  Public
  */
 router.post('/register/hairdresser', validateHairdresserRegister, authController.registerHairdresser);
+
+/**
+ * @route   POST /api/v1/auth/email/send-code | verify-code
+ * @desc    Vérification de l'adresse e-mail avant inscription (code à 6 chiffres)
+ * @access  Public
+ */
+router.post('/email/send-code', emailVerification.sendCode);
+router.post('/email/verify-code', emailVerification.verifyCode);
 
 /**
  * @route   POST /api/v1/auth/login

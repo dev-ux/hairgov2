@@ -19,6 +19,7 @@ const validateRegister = (req, res, next) => {
       .messages({
         'string.email': 'Format d\'email invalide'
       }),
+    email_token: Joi.string().optional(),
     password: Joi.string().min(8).pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/).required()
       .messages({
         'string.empty': 'Le mot de passe est requis',
@@ -49,10 +50,8 @@ const validateRegister = (req, res, next) => {
  */
 const validateLogin = (req, res, next) => {
   const schema = Joi.object({
-    phone: Joi.string().required()
-      .messages({
-        'string.empty': 'Le numéro de téléphone est requis'
-      }),
+    phone: Joi.string().optional(),
+    email: Joi.string().optional(),
     password: Joi.string().required()
       .messages({
         'string.empty': 'Le mot de passe est requis'
@@ -139,6 +138,7 @@ const validateHairdresserRegister = (req, res, next) => {
       .messages({
         'string.email': 'Format d\'email invalide'
       }),
+    email_token: Joi.string().optional(),
     password: Joi.string().min(8).pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/).required()
       .messages({
         'string.empty': 'Le mot de passe est requis',

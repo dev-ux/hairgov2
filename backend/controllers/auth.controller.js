@@ -6,10 +6,37 @@ const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 const uploadService = require('../services/upload.service');
 const smsService = require('../services/sms.service');
+const emailVerification = require('./emailVerification.controller');
 
 // Accès aux modèles
 const Hairdresser = require('../models').Hairdresser;
 const Hairstyle = require('../models').Hairstyle;
+
+
+// Contrôle l'e-mail : unicité et, si l'app l'envoie, le jeton de vérification.
+// Renvoie { email, verified } ou envoie la réponse d'erreur (et renvoie null).
+const resolveEmail = async (req, res) => {
+  const raw = req.body.email;
+  if (!raw) {
+    if (req.body.email_token) {
+      res.status(400).json({ success: false, error: { code: 'EMAIL_REQUIRED', message: 'Adresse e-mail requise' } });
+      return null;
+    }
+    return { email: null, verified: false };
+  }
+  const email = emailVerification.normalizeEmail(raw);
+  if (await emailVerification.emailTaken(email)) {
+    res.status(409).json({ success: false, error: { code: 'EMAIL_EXISTS', message: 'Un compte existe déjà avec cette adresse e-mail' } });
+    return null;
+  }
+  try {
+    const verified = !!emailVerification.checkEmailToken(req.body.email_token, email);
+    return { email, verified };
+  } catch {
+    res.status(400).json({ success: false, error: { code: 'EMAIL_NOT_VERIFIED', message: 'La vérification de votre e-mail a expiré. Recommencez l’inscription.' } });
+    return null;
+  }
+};
 
 /**
  * Inscription d'un nouveau client
@@ -30,32 +57,18 @@ exports.registerClient = async (req, res) => {
       });
     }
 
-    // Vérifier si l'email existe (si fourni)
-    if (email) {
-      const existingEmail = await User.findOne({ where: { email } });
-      if (existingEmail) {
-        return res.status(409).json({
-          success: false,
-          error: {
-            code: 'EMAIL_EXISTS',
-            message: 'Cet email est déjà utilisé'
-          }
-        });
-      }
-    }
+    const resolved = await resolveEmail(req, res);
+    if (!resolved) return;
 
     // Créer l'utilisateur
     const user = await User.create({
       full_name,
       phone,
-      email,
+      email: resolved.email,
       password_hash: password,
       user_type: 'client',
-      is_verified: false
+      is_verified: resolved.verified
     });
-
-    // Envoyer OTP (code de vérification)
-    const otp = await smsService.sendOTP(phone);
 
     // Générer JWT
     const token = jwt.sign(
@@ -72,7 +85,7 @@ exports.registerClient = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: 'Compte client créé avec succès. Veuillez vérifier votre téléphone.',
+      message: 'Compte client créé avec succès.',
       data: {
         user: {
           id: user.id,
@@ -83,8 +96,7 @@ exports.registerClient = async (req, res) => {
           is_verified: user.is_verified
         },
         token,
-        refreshToken,
-        otp_sent: true
+        refreshToken
       }
     });
 
@@ -137,6 +149,9 @@ exports.registerHairdresser = async (req, res) => {
       });
     }
 
+    const resolved = await resolveEmail(req, res);
+    if (!resolved) return;
+
     // Upload des photos
     let profile_photo = null;
     let id_card_photo = null;
@@ -154,11 +169,11 @@ exports.registerHairdresser = async (req, res) => {
     const user = await User.create({
       full_name,
       phone,
-      email,
+      email: resolved.email,
       password_hash: password,
       user_type: 'hairdresser',
       profile_photo,
-      is_verified: isAdminCreation, // Vérification automatique si création par admin
+      is_verified: isAdminCreation || resolved.verified,
       // Le coiffeur qui s'inscrit lui-même peut se connecter tout de suite : il reste
       // invisible des clients tant que registration_status n'est pas 'approved'.
       is_active: isAdminCreation ? is_active !== false : true
@@ -201,7 +216,6 @@ exports.registerHairdresser = async (req, res) => {
     let refreshToken = null;
 
     if (!isAdminCreation) {
-      otp = await smsService.sendOTP(phone);
 
       // Générer JWT
       token = jwt.sign(
@@ -253,11 +267,16 @@ exports.registerHairdresser = async (req, res) => {
  */
 exports.login = async (req, res) => {
   try {
-    const { phone, password } = req.body;
+    const { password } = req.body;
+    // Identifiant : e-mail (champ email, ou champ phone contenant un @) ou téléphone
+    const identifier = String(req.body.email || req.body.phone || '').trim();
+    const byEmail = identifier.includes('@');
 
     // Trouver l'utilisateur
     const user = await User.findOne({ 
-      where: { phone },
+      where: byEmail
+        ? db.sequelize.where(db.sequelize.fn('lower', db.sequelize.col('email')), identifier.toLowerCase())
+        : { phone: identifier },
       include: [{
         model: Hairdresser,
         as: 'hairdresserProfile',
@@ -270,7 +289,7 @@ exports.login = async (req, res) => {
         success: false,
         error: {
           code: 'INVALID_CREDENTIALS',
-          message: 'Téléphone ou mot de passe incorrect'
+          message: 'Identifiant ou mot de passe incorrect'
         }
       });
     }
@@ -282,7 +301,7 @@ exports.login = async (req, res) => {
         success: false,
         error: {
           code: 'INVALID_CREDENTIALS',
-          message: 'Téléphone ou mot de passe incorrect'
+          message: 'Identifiant ou mot de passe incorrect'
         }
       });
     }

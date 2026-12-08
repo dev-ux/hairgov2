@@ -34,6 +34,7 @@ interface RegisterClientData {
   email?: string; // email optionnel pour les clients
   phone: string;
   password: string;
+  email_token?: string; // jeton prouvant que l'e-mail a été vérifié par code
 }
 
 interface RegisterHairdresserData extends RegisterClientData {
@@ -73,7 +74,39 @@ const fetchWithRetry = async (url: string, options: RequestInit, retries = 4, de
   throw new Error('Network request failed');
 };
 
+// Appel JSON public : renvoie data.data ou lève une erreur avec le message du serveur
+const postJson = async <T>(path: string, body: unknown): Promise<T> => {
+  let response: Response;
+  try {
+    response = await fetchWithRetry(`${API_URL}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('Impossible de joindre le serveur. Vérifiez votre connexion Internet.');
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.success) {
+    throw Object.assign(
+      new Error(data?.error?.message || data?.errors?.[0]?.message || data?.message || 'Une erreur est survenue. Réessayez.'),
+      { code: data?.error?.code as string | undefined }
+    );
+  }
+  return data.data as T;
+};
+
 export const AuthService = {
+  /** Envoie un code à 6 chiffres à l'adresse e-mail */
+  sendEmailCode(email: string) {
+    return postJson<{ verification_id: string; dev_code?: string }>('/auth/email/send-code', { email });
+  },
+
+  /** Vérifie le code ; renvoie le jeton à joindre à l'inscription */
+  verifyEmailCode(verification_id: string, code: string) {
+    return postJson<{ email_token: string; email: string }>('/auth/email/verify-code', { verification_id, code });
+  },
+
   // Connexion utilisateur
   async login(phone: string, password: string) {
     try {
@@ -150,7 +183,7 @@ export const AuthService = {
       }
 
       if (!response.ok) {
-        const errorMessage = data?.message || `Erreur serveur (${response.status})`;
+        const errorMessage = data?.error?.message || data?.errors?.[0]?.message || data?.message || `Erreur serveur (${response.status})`;
         console.error('Erreur lors de l\'inscription:', errorMessage);
         throw new Error(errorMessage);
       }

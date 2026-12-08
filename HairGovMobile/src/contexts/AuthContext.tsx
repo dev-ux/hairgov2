@@ -99,7 +99,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (error.response) {
         // Erreur HTTP
         if (error.response.status === 401) {
-          errorMessage = 'Téléphone ou mot de passe incorrect';
+          errorMessage = 'Identifiant ou mot de passe incorrect';
         } else if (error.response.status === 400) {
           errorMessage = 'Données invalides';
         } else if (error.response.status >= 500) {
@@ -159,14 +159,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           setUser(response.data.user);
         }
         
-        // Rediriger vers l'écran de vérification OTP avec les informations nécessaires
-        navigation.navigate('VerifyOtp', { 
-          email: userData.email, 
-          phone: userData.phone,
-          userId: response.data?.user?.id // Ajout de l'ID utilisateur pour la vérification
-        });
-        
-        // Afficher un message à l'utilisateur
         console.log('Un code de vérification a été envoyé à votre numéro de téléphone');
       } else {
         console.log('Échec de l\'inscription ou navigation non disponible');
