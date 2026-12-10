@@ -66,6 +66,8 @@ const formFromSalon = (salon: Salon): CreateSalonData => ({
 export default function BarberSalonTab() {
   const [salon, setSalon] = useState<Salon | null>(null);
   const [loading, setLoading] = useState(true);
+  // Photos dont le fichier n'existe plus : masquées plutôt qu'affichées en case vide
+  const [brokenPhotos, setBrokenPhotos] = useState<string[]>([]);
   const [editingMode, setEditingMode] = useState(false);
   const [creatingMode, setCreatingMode] = useState(false);
   const [showAddressSelector, setShowAddressSelector] = useState(false);
@@ -289,8 +291,13 @@ export default function BarberSalonTab() {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photosRow}>
       {photos.map((photo, index) => {
         const imageUrl = formatImageUrl(photo);
-        return imageUrl ? (
-          <Image key={index} source={{ uri: imageUrl }} style={styles.photo} />
+        return imageUrl && !brokenPhotos.includes(imageUrl) ? (
+          <Image
+            key={index}
+            source={{ uri: imageUrl }}
+            style={styles.photo}
+            onError={() => setBrokenPhotos(prev => (prev.includes(imageUrl) ? prev : [...prev, imageUrl]))}
+          />
         ) : null;
       })}
       <TouchableOpacity style={styles.addPhotoButton} onPress={handleAddPhoto} activeOpacity={0.8}>
