@@ -8,6 +8,7 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ui, type } from '../theme/ui';
 import { Screen, ScreenHeader, Card, Badge, BOOKING_STATUS, Loading, ErrorBox, EmptyState } from '../components/kit';
+import { formatBookingPrice } from '../utils/price';
 
 // Constants
 const API_BASE_URL = 'https://hairgov2.onrender.com';
@@ -134,7 +135,7 @@ export const HistoryScreen = () => {
           </View>
           <View style={styles.detailRow}>
             <Ionicons name="card-outline" size={18} color={ui.muted} />
-            <Text style={[styles.detailText, styles.price]}>{item.client_price || item.service_fee} €</Text>
+            <Text style={[styles.detailText, styles.price]}>{formatBookingPrice(item.client_price)}</Text>
           </View>
         </View>
       </Card>

@@ -25,27 +25,27 @@ import { ui, radius, type } from '../theme/ui';
 type RouteProps = RouteProp<RootStackParamList, 'HairdresserBooking'>;
 type NavProps = NativeStackNavigationProp<RootStackParamList>;
 
-interface Hairstyle {
-  id: string;
+/** Prestation proposée : coiffure + prix (null = à confirmer avec le coiffeur) et durée */
+interface Offer {
+  id: string; // id de la coiffure (hairstyle_id)
   name: string;
-  category: string;
-  estimated_duration: number;
-  price?: number;
+  category?: string | null;
+  duration: number;
+  price: number | null;
 }
 
-const SERVICE_FEE = 500;
-const PRICE_PER_MIN = 200;
-
-const formatPrice = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
+const formatPrice = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} FCFA`;
+const priceLabel = (p: number | null) => (p === null ? 'Prix à confirmer' : formatPrice(p));
 
 export default function HairdresserBookingScreen() {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProps>();
   const { hairdresserId, hairdresserName, serviceType: initialServiceType } = route.params;
 
-  const [hairstyles, setHairstyles] = useState<Hairstyle[]>([]);
+  const [hairstyles, setHairstyles] = useState<Offer[]>([]);
+  const [fromMenu, setFromMenu] = useState(false);
   const [loadingHairstyles, setLoadingHairstyles] = useState(true);
-  const [selectedHairstyle, setSelectedHairstyle] = useState<Hairstyle | null>(null);
+  const [selectedHairstyle, setSelectedHairstyle] = useState<Offer | null>(null);
   const [serviceType, setServiceType] = useState<'home' | 'salon'>(initialServiceType ?? 'salon');
   const [address, setAddress] = useState('');
   const [scheduledTime, setScheduledTime] = useState(new Date(Date.now() + 3600000));
@@ -73,18 +73,33 @@ export default function HairdresserBookingScreen() {
     } catch { /* silent */ }
   };
 
+  // Carte du coiffeur (ses prix) ; à défaut, catalogue général avec son prix indicatif
   const fetchHairstyles = async () => {
     try {
+      const menuRes = await fetch(`${API_URL}/hairdressers/${hairdresserId}/services`);
+      const menu = menuRes.ok ? await menuRes.json() : null;
+      const services = menu?.data?.services ?? [];
+      if (services.length > 0) {
+        setFromMenu(true);
+        setHairstyles(services.map((s: any) => ({
+          id: s.hairstyle_id,
+          name: s.hairstyle?.name ?? 'Prestation',
+          category: s.hairstyle?.category,
+          duration: s.duration,
+          price: Number(s.price),
+        })));
+        return;
+      }
       const response = await fetch(`${API_URL}/hairstyles`);
       const result = await response.json();
-      if (result.success && result.data) {
-        const list = Array.isArray(result.data.hairstyles)
-          ? result.data.hairstyles
-          : Array.isArray(result.data)
-          ? result.data
-          : [];
-        setHairstyles(list);
-      }
+      const list = Array.isArray(result?.data?.hairstyles) ? result.data.hairstyles : Array.isArray(result?.data) ? result.data : [];
+      setHairstyles(list.filter((h: any) => h.is_active !== false).map((h: any) => ({
+        id: h.id,
+        name: h.name,
+        category: h.category,
+        duration: h.estimated_duration,
+        price: Number(h.price) > 0 ? Number(h.price) : null,
+      })));
     } catch {
       Alert.alert('Erreur', 'Impossible de charger les prestations.');
     } finally {
@@ -106,9 +121,6 @@ export default function HairdresserBookingScreen() {
       minute: '2-digit',
     });
 
-  const estimatedPrice = selectedHairstyle
-    ? selectedHairstyle.estimated_duration * PRICE_PER_MIN
-    : 0;
 
   const handleSubmit = async () => {
     if (!selectedHairstyle) {
@@ -140,9 +152,7 @@ export default function HairdresserBookingScreen() {
         location_address: serviceType === 'home' ? address : `Salon de ${hairdresserName}`,
         latitude: 5.3486,
         longitude: -4.0082,
-        client_price: estimatedPrice,
-        service_fee: SERVICE_FEE,
-        estimated_duration: selectedHairstyle.estimated_duration,
+        // Prix et durée : fixés par le serveur à partir de la carte du coiffeur
       };
 
       const response = await fetch(`${API_URL}/bookings/public`, {
@@ -156,7 +166,7 @@ export default function HairdresserBookingScreen() {
       if (result.success) {
         setShowSuccess(true);
       } else {
-        Alert.alert('Erreur', result.message || 'Impossible de créer la réservation.');
+        Alert.alert('Réservation impossible', result?.error?.message || result.message || 'Impossible de créer la réservation.');
       }
     } catch {
       Alert.alert('Erreur', 'Une erreur est survenue. Veuillez réessayer.');
@@ -222,6 +232,11 @@ export default function HairdresserBookingScreen() {
 
         {/* Prestation */}
         <SectionTitle title="Prestation" />
+        {!fromMenu && hairstyles.length > 0 && (
+          <Text style={[type.secondary, { marginTop: -4, marginBottom: 12 }]}>
+            Ce coiffeur n’a pas encore publié ses tarifs : le prix sera confirmé avec lui.
+          </Text>
+        )}
         {hairstyles.length === 0 ? (
           <EmptyState icon="cut-outline" title="Aucune prestation disponible" text="Veuillez réessayer plus tard." />
         ) : (
@@ -239,12 +254,12 @@ export default function HairdresserBookingScreen() {
                     {h.category ? <Text style={[type.secondary, { marginTop: 2 }]}>{h.category}</Text> : null}
                     <View style={styles.durationRow}>
                       <Ionicons name="time-outline" size={14} color={ui.muted} />
-                      <Text style={type.caption}>{h.estimated_duration} min</Text>
+                      <Text style={type.caption}>{h.duration} min</Text>
                     </View>
                   </View>
                   <View style={styles.serviceRight}>
                     <Text style={[styles.servicePrice, active && { color: ui.primary }]}>
-                      {formatPrice(h.estimated_duration * PRICE_PER_MIN)}
+                      {priceLabel(h.price)}
                     </Text>
                     <Ionicons
                       name={active ? 'checkmark-circle' : 'ellipse-outline'}
@@ -274,14 +289,13 @@ export default function HairdresserBookingScreen() {
               <SummaryRow label="Coiffeur" value={hairdresserName} />
               <SummaryRow label="Prestation" value={selectedHairstyle.name} />
               <SummaryRow label="Lieu" value={serviceType === 'home' ? 'À domicile' : 'En salon'} />
-              <SummaryRow label="Durée estimée" value={`${selectedHairstyle.estimated_duration} min`} />
+              <SummaryRow label="Durée estimée" value={`${selectedHairstyle.duration} min`} />
               <View style={styles.summarySep} />
-              <SummaryRow label="Prix de la prestation" value={formatPrice(estimatedPrice)} />
-              <SummaryRow label="Frais de service" value={formatPrice(SERVICE_FEE)} />
               <View style={[styles.summaryRow, { marginBottom: 0, marginTop: 4 }]}>
                 <Text style={type.headline}>Total</Text>
-                <Text style={styles.summaryTotal}>{formatPrice(estimatedPrice + SERVICE_FEE)}</Text>
+                <Text style={styles.summaryTotal}>{priceLabel(selectedHairstyle.price)}</Text>
               </View>
+              <Text style={[type.caption, { marginTop: 8 }]}>Réglé directement au coiffeur, sans frais supplémentaires.</Text>
             </Card>
           </>
         )}

@@ -35,6 +35,7 @@ import ProRequestsScreen from '../screens/pro/ProRequestsScreen';
 import ProAgendaScreen from '../screens/pro/ProAgendaScreen';
 import ProProfileScreen from '../screens/pro/ProProfileScreen';
 import ProActivityScreen from '../screens/pro/ProActivityScreen';
+import ProServicesScreen from '../screens/pro/ProServicesScreen';
 import ProHistoryScreen from '../screens/pro/ProHistoryScreen';
 import ProInfoScreen from '../screens/pro/ProInfoScreen';
 import BarberSalonTab from '../components/BarberSalonTab';
@@ -68,6 +69,7 @@ export type RootStackParamList = {
   ProAgenda: undefined;
   ProProfile: undefined;
   ProActivity: undefined;
+  ProServices: undefined;
   ProInfo: undefined;
   ProSalon: undefined;
   ProHistory: { kind: 'history' | 'reviews' };
@@ -197,6 +199,7 @@ export const AppNavigator = () => {
         <Stack.Screen name="ProIntro" component={ProIntroScreen} options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="ProRegister" component={ProRegisterScreen} options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="ProActivity" component={ProActivityScreen} options={proHeader('Mon activité')} />
+        <Stack.Screen name="ProServices" component={ProServicesScreen} options={proHeader('Mes prestations')} />
         <Stack.Screen name="ProInfo" component={ProInfoScreen} options={proHeader('Informations personnelles')} />
         <Stack.Screen name="ProSalon" component={BarberSalonTab} options={proHeader('')} />
         <Stack.Screen

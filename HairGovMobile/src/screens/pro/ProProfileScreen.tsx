@@ -121,7 +121,8 @@ export default function ProProfileScreen() {
 
         <Section title="Informations de compte" rows={[
           { icon: 'person-outline', label: 'Informations personnelles', onPress: () => navigation.navigate('ProInfo') },
-          { icon: 'briefcase-outline', label: 'Mon activité et mes prestations', onPress: () => navigation.navigate('ProActivity') },
+          { icon: 'pricetags-outline', label: 'Mes prestations et tarifs', onPress: () => navigation.navigate('ProServices') },
+          { icon: 'briefcase-outline', label: 'Mon activité', onPress: () => navigation.navigate('ProActivity') },
         ]} />
 
         <Section title="Ma page coiffeur" rows={[

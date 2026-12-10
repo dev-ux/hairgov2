@@ -59,6 +59,16 @@ export interface ProRating {
 
 type Envelope<T> = { success: boolean; data: T; message?: string };
 
+/** Prestation de la carte d'un coiffeur : coiffure du catalogue + son prix et sa durée */
+export interface ProService {
+  id: string;
+  hairstyle_id: string;
+  price: number;
+  duration: number;
+  is_active: boolean;
+  hairstyle: { id: string; name: string; category?: string | null; photo?: string | null; description?: string | null; estimated_duration?: number } | null;
+}
+
 export const proService = {
   async me(): Promise<ProUser> {
     const { data } = await api.get<Envelope<{ user: ProUser }>>('/auth/me');
@@ -107,6 +117,21 @@ export const proService = {
   complete: (id: string) => api.put(`/bookings/${id}/complete`),
 
   deleteAccount: () => api.delete('/auth/account'),
+
+  /* Carte des prestations */
+  async services(): Promise<ProService[]> {
+    const { data } = await api.get<Envelope<{ services: ProService[] }>>('/hairdressers/me/services');
+    return data?.data?.services ?? [];
+  },
+  async addService(body: { hairstyle_id: string; price: number; duration: number }): Promise<ProService> {
+    const { data } = await api.post<Envelope<ProService>>('/hairdressers/me/services', body);
+    return data.data;
+  },
+  async updateService(id: string, body: { price?: number; duration?: number; is_active?: boolean }): Promise<ProService> {
+    const { data } = await api.put<Envelope<ProService>>(`/hairdressers/me/services/${id}`, body);
+    return data.data;
+  },
+  removeService: (id: string) => api.delete(`/hairdressers/me/services/${id}`),
 };
 
 export const toNumber = (v: unknown) => {

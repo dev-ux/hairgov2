@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { authenticate } = require('../middleware/auth.middleware');
 const hairdresserController = require('../controllers/hairdresser.controller');
+const services = require('../controllers/hairdresserService.controller');
 
 // Routes publiques
 router.get('/', hairdresserController.getAllHairdressers);
@@ -26,6 +27,15 @@ router.get('/search', authenticate, hairdresserController.searchHairdressers);
 
 // Classement des coiffeurs
 router.get('/leaderboard', authenticate, hairdresserController.getLeaderboard);
+
+// Carte des prestations (prix et durée) du coiffeur connecté
+router.get('/me/services', authenticate, services.listMine);
+router.post('/me/services', authenticate, services.createMine);
+router.put('/me/services/:serviceId', authenticate, services.updateMine);
+router.delete('/me/services/:serviceId', authenticate, services.deleteMine);
+
+// Carte publique d'un coiffeur
+router.get('/:id/services', services.listPublic);
 
 // Détail public d'un coiffeur : en dernier, sinon '/:id' intercepterait
 // '/profile', '/statistics', '/ratings'...

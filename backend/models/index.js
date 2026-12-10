@@ -690,6 +690,44 @@ const TrendHairstyle = sequelize.define('TrendHairstyle', {
 });
 
 // ==========================================
+// PRESTATIONS D'UN COIFFEUR (sa carte : prix et durée par coiffure)
+// ==========================================
+const HairdresserService = sequelize.define('HairdresserService', {
+  id: {
+    type: DataTypes.UUID,
+    defaultValue: DataTypes.UUIDV4,
+    primaryKey: true
+  },
+  hairdresser_id: {
+    type: DataTypes.UUID,
+    allowNull: false
+  },
+  hairstyle_id: {
+    type: DataTypes.UUID,
+    allowNull: false
+  },
+  // Prix en FCFA
+  price: {
+    type: DataTypes.INTEGER,
+    allowNull: false
+  },
+  // Durée en minutes
+  duration: {
+    type: DataTypes.INTEGER,
+    allowNull: false
+  },
+  is_active: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: true
+  }
+}, {
+  tableName: 'hairdresser_services',
+  timestamps: true,
+  underscored: true,
+  indexes: [{ unique: true, fields: ['hairdresser_id', 'hairstyle_id'] }]
+});
+
+// ==========================================
 // RELATIONS
 // ==========================================
 User.hasOne(Hairdresser, { foreignKey: 'user_id', as: 'hairdresserProfile' });
@@ -705,6 +743,10 @@ Hairstyle.belongsToMany(Hairdresser, {
   foreignKey: 'hairstyle_id',
   as: 'hairdressers' 
 });
+
+Hairdresser.hasMany(HairdresserService, { foreignKey: 'hairdresser_id', as: 'services' });
+HairdresserService.belongsTo(Hairdresser, { foreignKey: 'hairdresser_id', as: 'hairdresser' });
+HairdresserService.belongsTo(Hairstyle, { foreignKey: 'hairstyle_id', as: 'hairstyle' });
 
 Booking.belongsTo(User, { foreignKey: 'client_id', as: 'client' });
 Booking.belongsTo(Hairdresser, { foreignKey: 'hairdresser_id', as: 'hairdresser' });
@@ -924,5 +966,6 @@ module.exports = {
   TrendHairstyle,
   FavoriteHairdresser,
   FavoriteSalon,
-  FavoriteHairstyle
+  FavoriteHairstyle,
+  HairdresserService
 };

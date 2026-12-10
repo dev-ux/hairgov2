@@ -17,6 +17,7 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { GuestPrompt, useIsGuest } from '../components/GuestPrompt';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../config/constants';
+import { formatBookingPrice } from '../utils/price';
 import { ui, radius, type } from '../theme/ui';
 import {
   Screen, ScreenHeader, Button, Card, EmptyState, Loading, ErrorBox, Chip, Badge, BOOKING_STATUS,
@@ -106,8 +107,8 @@ const BookingDetailModal = ({
         <DetailRow
           icon="cash-outline"
           label="Prix"
-          value={`${b.client_price.toLocaleString('fr-FR')} FCFA`}
-          sub={b.service_fee > 0 ? `+ ${b.service_fee.toLocaleString('fr-FR')} FCFA de frais` : null}
+          value={formatBookingPrice(b.client_price)}
+          sub={null}
         />
         {b.estimated_duration > 0 && (
           <DetailRow icon="time-outline" label="Durée estimée" value={`${b.estimated_duration} min`} />
@@ -319,8 +320,7 @@ export const BookingsScreen = () => {
           <View style={styles.infoItem}>
             <Ionicons name="cash-outline" size={16} color={ui.muted} />
             <Text style={styles.infoText}>
-              {item.client_price.toLocaleString('fr-FR')} FCFA
-              {item.service_fee > 0 ? ` + ${item.service_fee.toLocaleString('fr-FR')} FCFA de frais` : ''}
+              {formatBookingPrice(item.client_price)}
             </Text>
           </View>
         </View>

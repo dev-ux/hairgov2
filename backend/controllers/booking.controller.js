@@ -1,5 +1,6 @@
 // controllers/booking.controller.js
 const db = require('../models');
+const { priceFor } = require('./hairdresserService.controller');
 const { Op, Sequelize } = require('sequelize');
 
 // Récupération des modèles
@@ -97,9 +98,6 @@ exports.createBookingPublic = async (req, res) => {
       client_id,
       hairdresser_id: directHairdresserId,
       salon_id,
-      service_fee = 25,
-      client_price,
-      estimated_duration
     } = req.body;
 
     // Vérifier que la coiffure existe
@@ -126,6 +124,18 @@ exports.createBookingPublic = async (req, res) => {
       }
     }
 
+    // Prix et durée fixés par le serveur à partir de la carte du coiffeur (jamais par l'app)
+    const pricing = await priceFor(hairdresser_id, hairstyle);
+    if (pricing.error) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        error: { code: 'SERVICE_NOT_OFFERED', message: pricing.error }
+      });
+    }
+    // Commission de la plateforme, déduite du solde du coiffeur à l'acceptation
+    const service_fee = parseFloat(service_type === 'home' ? process.env.HOME_SERVICE_FEE : process.env.RESERVATION_FEE) || 25;
+
     // Créer la réservation
     const booking = await Booking.create({
       client_name,
@@ -134,8 +144,8 @@ exports.createBookingPublic = async (req, res) => {
       hairstyle_id,
       service_type,
       service_fee,
-      client_price: client_price || (estimated_duration * 0.5),
-      estimated_duration: estimated_duration || hairstyle.estimated_duration,
+      client_price: pricing.price,
+      estimated_duration: pricing.duration,
       scheduled_time,
       location_address,
       latitude,

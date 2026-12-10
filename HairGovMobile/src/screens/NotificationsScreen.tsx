@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { API_URL } from '../config/constants';
+import { formatBookingPrice } from '../utils/price';
 import { useAuth } from '../contexts/AuthContext';
 import { getHairdresserBookings, Reservation } from '../services/hairdresser.service';
 import { RootStackParamList } from '../navigation/AppNavigator';
@@ -150,7 +151,7 @@ export default function NotificationsScreen() {
         clientAvatar: reservation.client_avatar,
         hairstyleName: reservation.hairstyle?.name,
         description: reservation.hairstyle?.description || 'Service de coiffure',
-        price: `${reservation.client_price.toLocaleString()} FCFA`,
+        price: formatBookingPrice(reservation.client_price),
         locationPreference: reservation.service_type === 'home' ? 'domicile' : 'salon',
         clientCoordinates: { latitude: 5.3486, longitude: -4.0082, address: reservation.location_address },
         phoneNumber: reservation.client_phone,
@@ -224,7 +225,7 @@ export default function NotificationsScreen() {
             <View style={styles.metaRow}>
               <Ionicons name="cash-outline" size={14} color={ui.ink} />
               <Text style={[styles.metaText, styles.price]}>
-                {item.client_price.toLocaleString('fr-FR')} FCFA
+                {formatBookingPrice(item.client_price)}
               </Text>
             </View>
           </View>

@@ -9,9 +9,7 @@ import { proService } from '../../services/pro.service';
 
 const PROFESSIONS = ['Barbier', 'Coiffeur', 'Coiffeuse', 'Tresseuse', 'Spécialiste locks', 'Coloriste'];
 
-type Hairstyle = { id: string; name: string; category?: string | null; is_active?: boolean };
-
-// Métier, zone d'activité et prestations proposées (PUT /hairdressers/profile)
+// Métier et zone d'activité (PUT /hairdressers/profile). Les prestations et tarifs : ProServicesScreen.
 export default function ProActivityScreen() {
   const navigation = useNavigation<any>();
   const [loading, setLoading] = useState(true);
@@ -19,37 +17,19 @@ export default function ProActivityScreen() {
   const [profession, setProfession] = useState('');
   const [address, setAddress] = useState('');
   const [education, setEducation] = useState('');
-  const [catalog, setCatalog] = useState<Hairstyle[]>([]);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     (async () => {
-      const [me, styles] = await Promise.allSettled([
-        proService.me(),
-        api.get<{ data: { hairstyles: Hairstyle[] } }>('/hairstyles'),
-      ]);
+      const [me] = await Promise.allSettled([proService.me()]);
       if (me.status === 'fulfilled') {
         const p = me.value.hairdresserProfile;
         setProfession(p?.profession ?? '');
         setAddress(p?.residential_address ?? '');
         setEducation(p?.education_level ?? '');
-        setSelected(new Set((p?.hairstyles ?? []).map((h) => h.id)));
-      }
-      if (styles.status === 'fulfilled') {
-        setCatalog((styles.value.data?.data?.hairstyles ?? []).filter((h) => h.is_active !== false));
       }
       setLoading(false);
     })();
   }, []);
-
-  const toggle = (id: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
 
   const valid = profession.trim().length >= 2 && address.trim().length >= 5;
 
@@ -61,7 +41,6 @@ export default function ProActivityScreen() {
         profession: profession.trim(),
         residential_address: address.trim(),
         education_level: education.trim() || null,
-        hairstyle_ids: Array.from(selected),
       });
       navigation.goBack();
     } catch (e: any) {
@@ -94,23 +73,14 @@ export default function ProActivityScreen() {
           <Text style={styles.label}>Formation (facultatif)</Text>
           <TextInput style={styles.input} value={education} onChangeText={setEducation} placeholder="Ex. CAP coiffure" placeholderTextColor={ui.placeholder} />
 
-          <Text style={styles.label}>Mes prestations</Text>
-          <Text style={styles.hint}>Choisissez les coiffures que vous réalisez. Elles apparaissent sur votre page coiffeur.</Text>
-          {catalog.length === 0 ? (
-            <Text style={styles.hint}>Le catalogue de coiffures n’est pas encore disponible.</Text>
-          ) : (
-            <View style={styles.chips}>
-              {catalog.map((h) => {
-                const on = selected.has(h.id);
-                return (
-                  <TouchableOpacity key={h.id} style={[styles.chip, on && styles.chipActive]} onPress={() => toggle(h.id)}>
-                    {on && <Ionicons name="checkmark" size={16} color={ui.white} style={{ marginRight: 4 }} />}
-                    <Text style={[styles.chipText, on && styles.chipTextActive]}>{h.name}</Text>
-                  </TouchableOpacity>
-                );
-              })}
+          <TouchableOpacity style={styles.menuLink} onPress={() => navigation.navigate('ProServices')} activeOpacity={0.85}>
+            <Ionicons name="pricetags-outline" size={22} color={ui.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuLinkTitle}>Mes prestations et tarifs</Text>
+              <Text style={styles.menuLinkText}>Choisissez vos coiffures et fixez leur prix et leur durée.</Text>
             </View>
-          )}
+            <Ionicons name="chevron-forward" size={20} color={ui.muted} />
+          </TouchableOpacity>
         </ScrollView>
         <View style={styles.footer}>
           <TouchableOpacity style={[styles.button, (!valid || saving) && { opacity: 0.5 }]} onPress={save} disabled={!valid || saving}>
@@ -136,4 +106,7 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 10 },
   button: { height: 56, borderRadius: 28, backgroundColor: ui.primary, alignItems: 'center', justifyContent: 'center' },
   buttonText: { color: ui.white, fontSize: 17, fontWeight: '700' },
+  menuLink: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: ui.primarySoft, borderRadius: 20, padding: 18, marginTop: 10 },
+  menuLinkTitle: { fontSize: 16, fontWeight: '700', color: ui.ink },
+  menuLinkText: { fontSize: 14, color: ui.muted, marginTop: 2, lineHeight: 19 },
 });

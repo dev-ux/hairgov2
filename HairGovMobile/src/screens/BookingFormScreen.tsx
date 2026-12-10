@@ -22,22 +22,27 @@ interface RouteParams {
     address: string;
     latitude: number;
     longitude: number;
+    hairdresser_id?: string;
   };
 }
 
+/** Prestation proposée : coiffure + prix (null = à confirmer) et durée */
 interface Hairstyle {
-  id: string;
+  id: string; // id de la coiffure
   name: string;
-  description: string;
+  category?: string | null;
   estimated_duration: number;
-  category: string;
+  price: number | null;
 }
+
+const priceLabel = (p: number | null) => (p === null ? 'Prix à confirmer' : `${Math.round(p).toLocaleString('fr-FR')} FCFA`);
 
 const BookingFormScreen = ({ navigation }: any) => {
   const route = useRoute();
   const { salon } = route.params as RouteParams;
   
   const [hairstyles, setHairstyles] = useState<Hairstyle[]>([]);
+  const [fromMenu, setFromMenu] = useState(false);
   const [selectedHairstyle, setSelectedHairstyle] = useState<Hairstyle | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -61,16 +66,40 @@ const BookingFormScreen = ({ navigation }: any) => {
     try {
       setLoading(true);
       
+      // Carte (prix) du coiffeur qui tient le salon ; à défaut, catalogue général
+      let hairdresserId = salon.hairdresser_id;
+      if (!hairdresserId) {
+        const salonRes = await fetch(`${API_URL}/salons/${salon.id}`).catch(() => null);
+        const salonJson = salonRes?.ok ? await salonRes.json() : null;
+        hairdresserId = salonJson?.data?.hairdresser_id ?? salonJson?.data?.salon?.hairdresser_id;
+      }
+      if (hairdresserId) {
+        const menuRes = await fetch(`${API_URL}/hairdressers/${hairdresserId}/services`).catch(() => null);
+        const menu = menuRes?.ok ? await menuRes.json() : null;
+        const services = menu?.data?.services ?? [];
+        if (services.length > 0) {
+          setFromMenu(true);
+          setHairstyles(services.map((sv: any) => ({
+            id: sv.hairstyle_id,
+            name: sv.hairstyle?.name ?? 'Prestation',
+            category: sv.hairstyle?.category,
+            estimated_duration: sv.duration,
+            price: Number(sv.price),
+          })));
+          return;
+        }
+      }
+
       const response = await fetch(`${API_URL}/hairstyles`);
       const result = await response.json();
-
-      if (result.success && result.data) {
-        // API returns { data: { hairstyles: [...] } } or { data: [...] }
-        const list = Array.isArray(result.data)
-          ? result.data
-          : result.data.hairstyles ?? [];
-        setHairstyles(list);
-      }
+      const list = Array.isArray(result?.data) ? result.data : result?.data?.hairstyles ?? [];
+      setHairstyles(list.filter((h: any) => h.is_active !== false).map((h: any) => ({
+        id: h.id,
+        name: h.name,
+        category: h.category,
+        estimated_duration: h.estimated_duration,
+        price: Number(h.price) > 0 ? Number(h.price) : null,
+      })));
     } catch (err) {
       console.error('Erreur API hairstyles:', err);
       Alert.alert('Chargement impossible', 'Impossible de charger les prestations. Réessayez plus tard.');
@@ -127,9 +156,6 @@ const BookingFormScreen = ({ navigation }: any) => {
         hairdresser_id: null,
         hairstyle_id: selectedHairstyle.id,
         service_type: formData.service_type,
-        service_fee: 25,
-        client_price: selectedHairstyle.estimated_duration * 0.5,
-        estimated_duration: selectedHairstyle.estimated_duration,
         scheduled_time: formData.scheduled_time.toISOString(),
         location_address: formData.location_address,
         latitude: formData.latitude,
@@ -167,7 +193,7 @@ const BookingFormScreen = ({ navigation }: any) => {
           ]
         );
       } else {
-        Alert.alert('Réservation impossible', result?.message || 'Impossible de créer le rendez-vous. Réessayez plus tard.');
+        Alert.alert('Réservation impossible', result?.error?.message || result?.message || 'Impossible de créer le rendez-vous. Réessayez plus tard.');
       }
     } catch (error) {
       console.error('Erreur création réservation:', error);
@@ -225,6 +251,11 @@ const BookingFormScreen = ({ navigation }: any) => {
 
         {/* Prestation */}
         <SectionTitle title="Choisir une prestation" />
+        {!fromMenu && hairstyles.length > 0 && (
+          <Text style={[type.secondary, { marginTop: -4, marginBottom: 12 }]}>
+            Ce salon n’a pas encore publié ses tarifs : le prix sera confirmé sur place.
+          </Text>
+        )}
         {hairstyles.length === 0 ? (
           <EmptyState icon="cut-outline" title="Aucune prestation disponible" />
         ) : (
@@ -240,7 +271,7 @@ const BookingFormScreen = ({ navigation }: any) => {
                 <View style={{ flex: 1 }}>
                   <Text style={type.headline}>{hairstyle.name}</Text>
                   {hairstyle.category ? <Text style={[type.secondary, { marginTop: 2 }]}>{hairstyle.category}</Text> : null}
-                  <Text style={styles.hairstyleDuration}>{`${hairstyle.estimated_duration} min`}</Text>
+                  <Text style={styles.hairstyleDuration}>{`${hairstyle.estimated_duration} min · ${priceLabel(hairstyle.price)}`}</Text>
                 </View>
                 <Ionicons
                   name={selected ? 'checkmark-circle' : 'ellipse-outline'}
@@ -290,10 +321,8 @@ const BookingFormScreen = ({ navigation }: any) => {
                 <Text style={styles.summaryValue}>{`${selectedHairstyle.estimated_duration} minutes`}</Text>
               </View>
               <View style={[styles.summaryItem, styles.summaryTotal]}>
-                <Text style={styles.summaryLabel}>Prix estimé</Text>
-                <Text style={styles.summaryPrice}>
-                  {`${(selectedHairstyle.estimated_duration * 0.5).toFixed(2)} FCFA`}
-                </Text>
+                <Text style={styles.summaryLabel}>Prix</Text>
+                <Text style={styles.summaryPrice}>{priceLabel(selectedHairstyle.price)}</Text>
               </View>
             </Card>
           </>
