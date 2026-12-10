@@ -134,6 +134,38 @@ exports.createBookingPublic = async (req, res) => {
         error: { code: 'SERVICE_NOT_OFFERED', message: pricing.error }
       });
     }
+    // Prestation à domicile : le coiffeur doit se déplacer et l'adresse doit être précise
+    if (service_type !== 'home' && service_type !== 'salon') {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_SERVICE_TYPE', message: 'Choisissez « En salon » ou « À domicile ».' }
+      });
+    }
+    let travel_fee = 0;
+    if (service_type === 'home') {
+      const homeHairdresser = hairdresser_id
+        ? await Hairdresser.findByPk(hairdresser_id, { attributes: ['id', 'offers_home_service', 'home_service_fee'] })
+        : null;
+      if (!homeHairdresser || !homeHairdresser.offers_home_service) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          error: { code: 'HOME_NOT_OFFERED', message: 'Ce coiffeur ne se déplace pas à domicile.' }
+        });
+      }
+      const lat = Number(latitude);
+      const lng = Number(longitude);
+      if (!String(location_address || '').trim() || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          error: { code: 'ADDRESS_REQUIRED', message: 'Indiquez l’adresse où le coiffeur doit se rendre.' }
+        });
+      }
+      travel_fee = Number(homeHairdresser.home_service_fee) || 0;
+    }
+
     // Le créneau doit être libre et dans les horaires du coiffeur
     if (hairdresser_id) {
       const slotError = scheduled_time
@@ -159,7 +191,9 @@ exports.createBookingPublic = async (req, res) => {
       hairstyle_id,
       service_type,
       service_fee,
-      client_price: pricing.price,
+      // Total payé au coiffeur : prestation + déplacement (null si le prix reste à confirmer)
+      client_price: pricing.price == null ? null : Number(pricing.price) + travel_fee,
+      travel_fee,
       estimated_duration: pricing.duration,
       scheduled_time,
       location_address,

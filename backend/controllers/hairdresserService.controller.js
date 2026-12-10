@@ -6,11 +6,13 @@ const MIN_PRICE = 0;
 const MAX_PRICE = 1000000;   // FCFA
 const MIN_DURATION = 5;      // minutes
 const MAX_DURATION = 720;
+const MAX_TRAVEL_FEE = 100000; // FCFA
+const CUSTOM_CATEGORY = 'Personnalisé';
 
 const fail = (res, status, code, message) =>
   res.status(status).json({ success: false, error: { code, message } });
 
-const HAIRSTYLE_ATTRS = ['id', 'name', 'description', 'category', 'photo', 'estimated_duration'];
+const HAIRSTYLE_ATTRS = ['id', 'name', 'description', 'category', 'photo', 'estimated_duration', 'owner_hairdresser_id'];
 
 const serialize = (service) => ({
   id: service.id,
@@ -18,8 +20,17 @@ const serialize = (service) => ({
   price: service.price,
   duration: service.duration,
   is_active: service.is_active,
+  is_custom: !!service.hairstyle?.owner_hairdresser_id,
   hairstyle: service.hairstyle || null,
 });
+
+const homeService = (hairdresser) => ({
+  offered: !!hairdresser.offers_home_service,
+  fee: Number(hairdresser.home_service_fee) || 0,
+});
+
+const cleanName = (value) =>
+  typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 
 const parsePrice = (value) => {
   const n = Number(value);
@@ -42,14 +53,18 @@ exports.listMine = async (req, res) => {
       include: [{ model: Hairstyle, as: 'hairstyle', attributes: HAIRSTYLE_ATTRS }],
       order: [['created_at', 'ASC']],
     });
-    res.json({ success: true, data: { services: services.map(serialize) } });
+    res.json({ success: true, data: { services: services.map(serialize), home_service: homeService(hairdresser) } });
   } catch (error) {
     console.error('List services error:', error);
     fail(res, 500, 'SERVICES_ERROR', 'Impossible de charger vos prestations.');
   }
 };
 
-/** POST /hairdressers/me/services { hairstyle_id, price, duration } */
+/**
+ * POST /hairdressers/me/services
+ * { hairstyle_id, price, duration } pour une coiffure du catalogue,
+ * ou { name, price, duration } pour une prestation hors catalogue.
+ */
 exports.createMine = async (req, res) => {
   try {
     const hairdresser = await ownHairdresser(req.userId);
@@ -61,13 +76,39 @@ exports.createMine = async (req, res) => {
     if (price === null) return fail(res, 400, 'INVALID_PRICE', 'Indiquez un prix valide en FCFA.');
     if (duration === null) return fail(res, 400, 'INVALID_DURATION', `La durée doit être comprise entre ${MIN_DURATION} et ${MAX_DURATION} minutes.`);
 
-    const hairstyle = hairstyle_id ? await Hairstyle.findByPk(hairstyle_id, { attributes: HAIRSTYLE_ATTRS }) : null;
-    if (!hairstyle) return fail(res, 404, 'HAIRSTYLE_NOT_FOUND', 'Coiffure introuvable.');
+    let hairstyle;
+    if (hairstyle_id) {
+      hairstyle = await Hairstyle.findByPk(hairstyle_id, { attributes: HAIRSTYLE_ATTRS });
+      // Une prestation personnalisée n'appartient qu'au coiffeur qui l'a créée
+      if (hairstyle && hairstyle.owner_hairdresser_id && hairstyle.owner_hairdresser_id !== hairdresser.id) hairstyle = null;
+      if (!hairstyle) return fail(res, 404, 'HAIRSTYLE_NOT_FOUND', 'Coiffure introuvable.');
+    } else {
+      const name = cleanName(req.body?.name);
+      if (name.length < 2 || name.length > 80) {
+        return fail(res, 400, 'INVALID_NAME', 'Donnez un nom à votre prestation (2 à 80 caractères).');
+      }
+      const key = name.toLocaleLowerCase('fr');
+      const mine = await HairdresserService.findAll({
+        where: { hairdresser_id: hairdresser.id },
+        include: [{ model: Hairstyle, as: 'hairstyle', attributes: ['name'] }],
+      });
+      const duplicate = mine.some((s) => (s.hairstyle?.name || '').toLocaleLowerCase('fr') === key);
+      if (duplicate) return fail(res, 409, 'SERVICE_EXISTS', 'Vous avez déjà une prestation avec ce nom.');
+      hairstyle = await Hairstyle.create({
+        name,
+        description: cleanName(req.body?.description).slice(0, 500) || null,
+        estimated_duration: duration,
+        price: 0,
+        category: CUSTOM_CATEGORY,
+        is_active: true,
+        owner_hairdresser_id: hairdresser.id,
+      });
+    }
 
-    const existing = await HairdresserService.findOne({ where: { hairdresser_id: hairdresser.id, hairstyle_id } });
+    const existing = await HairdresserService.findOne({ where: { hairdresser_id: hairdresser.id, hairstyle_id: hairstyle.id } });
     if (existing) return fail(res, 409, 'SERVICE_EXISTS', 'Cette prestation est déjà dans votre carte.');
 
-    const service = await HairdresserService.create({ hairdresser_id: hairdresser.id, hairstyle_id, price, duration });
+    const service = await HairdresserService.create({ hairdresser_id: hairdresser.id, hairstyle_id: hairstyle.id, price, duration });
     service.hairstyle = hairstyle;
     // Garde la liste « coiffures réalisées » (recherche, page coiffeur) alignée sur la carte
     await hairdresser.addHairstyle(hairstyle).catch((e) => console.error('Sync hairstyles:', e.message));
@@ -78,7 +119,7 @@ exports.createMine = async (req, res) => {
   }
 };
 
-/** PUT /hairdressers/me/services/:serviceId { price?, duration?, is_active? } */
+/** PUT /hairdressers/me/services/:serviceId { price?, duration?, is_active?, name? (prestation personnalisée) } */
 exports.updateMine = async (req, res) => {
   try {
     const hairdresser = await ownHairdresser(req.userId);
@@ -102,6 +143,15 @@ exports.updateMine = async (req, res) => {
       updates.duration = duration;
     }
     if (req.body?.is_active !== undefined) updates.is_active = req.body.is_active === true || req.body.is_active === 'true';
+
+    if (req.body?.name !== undefined && service.hairstyle?.owner_hairdresser_id === hairdresser.id) {
+      const name = cleanName(req.body.name);
+      if (name.length < 2 || name.length > 80) {
+        return fail(res, 400, 'INVALID_NAME', 'Donnez un nom à votre prestation (2 à 80 caractères).');
+      }
+      await Hairstyle.update({ name }, { where: { id: service.hairstyle_id } });
+      service.hairstyle.name = name;
+    }
 
     await service.update(updates);
     res.json({ success: true, data: serialize(service) });
@@ -132,7 +182,7 @@ exports.listPublic = async (req, res) => {
   try {
     const hairdresser = await Hairdresser.findOne({
       where: { id: req.params.id, registration_status: 'approved' },
-      attributes: ['id'],
+      attributes: ['id', 'offers_home_service', 'home_service_fee'],
     });
     if (!hairdresser) return fail(res, 404, 'HAIRDRESSER_NOT_FOUND', 'Coiffeur introuvable.');
     const services = await HairdresserService.findAll({
@@ -140,12 +190,36 @@ exports.listPublic = async (req, res) => {
       include: [{ model: Hairstyle, as: 'hairstyle', attributes: HAIRSTYLE_ATTRS }],
       order: [['price', 'ASC']],
     });
-    res.json({ success: true, data: { services: services.map(serialize) } });
+    res.json({ success: true, data: { services: services.map(serialize), home_service: homeService(hairdresser) } });
   } catch (error) {
     console.error('Public services error:', error);
     fail(res, 500, 'SERVICES_ERROR', 'Impossible de charger les prestations.');
   }
 };
+
+/** PUT /hairdressers/me/home-service { offered, fee } : se déplacer à domicile et à quel tarif */
+exports.updateHomeService = async (req, res) => {
+  try {
+    const hairdresser = await ownHairdresser(req.userId);
+    if (!hairdresser) return fail(res, 403, 'NOT_HAIRDRESSER', 'Réservé aux coiffeurs.');
+    const updates = {};
+    if (req.body?.offered !== undefined) updates.offers_home_service = req.body.offered === true || req.body.offered === 'true';
+    if (req.body?.fee !== undefined) {
+      const fee = Number(req.body.fee);
+      if (!Number.isInteger(fee) || fee < 0 || fee > MAX_TRAVEL_FEE) {
+        return fail(res, 400, 'INVALID_FEE', 'Indiquez des frais de déplacement valides en FCFA.');
+      }
+      updates.home_service_fee = fee;
+    }
+    await hairdresser.update(updates);
+    res.json({ success: true, data: homeService(hairdresser) });
+  } catch (error) {
+    console.error('Home service error:', error);
+    fail(res, 500, 'HOME_SERVICE_ERROR', 'Impossible d’enregistrer ce réglage.');
+  }
+};
+
+exports.homeService = homeService;
 
 /**
  * Prix et durée d'une réservation, calculés côté serveur (le prix envoyé par l'app est ignoré).

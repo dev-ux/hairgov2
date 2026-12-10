@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import api from '../../api';
-import { proService, ProService, formatFcfa } from '../../services/pro.service';
+import { proService, ProService, HomeServiceSettings, formatFcfa } from '../../services/pro.service';
 import { Button, Card, EmptyState, ErrorBox, Loading } from '../../components/kit';
 import { ui, radius, type } from '../../theme/ui';
 
@@ -26,9 +26,10 @@ const formatDuration = (min: number) => {
 
 const normalize = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
+// customName non null : prestation hors catalogue, nommée par le coiffeur
 type Editor =
-  | { mode: 'add'; hairstyle: Hairstyle | null; price: string; duration: number }
-  | { mode: 'edit'; service: ProService; price: string; duration: number };
+  | { mode: 'add'; hairstyle: Hairstyle | null; customName: string | null; price: string; duration: number }
+  | { mode: 'edit'; service: ProService; name: string; price: string; duration: number };
 
 export default function ProServicesScreen() {
   const [services, setServices] = useState<ProService[] | null>(null);
@@ -37,15 +38,19 @@ export default function ProServicesScreen() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
+  const [home, setHome] = useState<HomeServiceSettings>({ offered: false, fee: 0 });
+  const [feeText, setFeeText] = useState('0');
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [list, styles] = await Promise.all([
-        proService.services(),
+      const [menu, styles] = await Promise.all([
+        proService.menu(),
         api.get<{ data: { hairstyles: Hairstyle[] } }>('/hairstyles'),
       ]);
-      setServices(list);
+      setServices(menu.services);
+      setHome(menu.homeService);
+      setFeeText(String(menu.homeService.fee));
       setCatalog((styles.data?.data?.hairstyles ?? []).filter((h) => h.is_active !== false));
     } catch (e: any) {
       const status = e?.status ?? e?.response?.status;
@@ -70,26 +75,66 @@ export default function ProServicesScreen() {
       .filter((h) => !q || normalize(`${h.name} ${h.category ?? ''}`).includes(q));
   }, [catalog, taken, query]);
 
+  const exactMatch = useMemo(() => {
+    const q = normalize(query.trim());
+    return !!q && catalog.some((h) => normalize(h.name) === q);
+  }, [catalog, query]);
+
   const openAdd = () => {
     setQuery('');
-    setEditor({ mode: 'add', hairstyle: null, price: '', duration: 60 });
+    setEditor({ mode: 'add', hairstyle: null, customName: null, price: '', duration: 60 });
   };
 
   const openEdit = (service: ProService) =>
-    setEditor({ mode: 'edit', service, price: String(service.price), duration: service.duration });
+    setEditor({ mode: 'edit', service, name: service.hairstyle?.name ?? '', price: String(service.price), duration: service.duration });
 
   const price = editor ? parseInt(editor.price.replace(/\D/g, ''), 10) : NaN;
-  const canSave = !!editor && Number.isFinite(price) && price >= 0 && (editor.mode === 'edit' || !!editor.hairstyle);
+  const nameOk = (n: string | null) => !!n && n.trim().length >= 2;
+  const canSave =
+    !!editor &&
+    Number.isFinite(price) &&
+    price >= 0 &&
+    (editor.mode === 'edit'
+      ? !editor.service.is_custom || nameOk(editor.name)
+      : !!editor.hairstyle || nameOk(editor.customName));
+
+  const saveHome = async (next: Partial<HomeServiceSettings>) => {
+    const previous = home;
+    setHome({ ...home, ...next });
+    try {
+      const saved = await proService.updateHomeService(next);
+      setHome(saved);
+      setFeeText(String(saved.fee));
+    } catch (e: any) {
+      setHome(previous);
+      setFeeText(String(previous.fee));
+      Alert.alert('Enregistrement impossible', e?.message ?? 'Réessayez plus tard.');
+    }
+  };
+
+  const commitFee = () => {
+    const fee = parseInt(feeText.replace(/\D/g, ''), 10) || 0;
+    if (fee !== home.fee) saveHome({ fee });
+    else setFeeText(String(home.fee));
+  };
 
   const save = async () => {
     if (!editor || !canSave) return;
     setSaving(true);
     try {
-      if (editor.mode === 'add' && editor.hairstyle) {
-        const created = await proService.addService({ hairstyle_id: editor.hairstyle.id, price, duration: editor.duration });
+      if (editor.mode === 'add') {
+        const created = await proService.addService(
+          editor.hairstyle
+            ? { hairstyle_id: editor.hairstyle.id, price, duration: editor.duration }
+            : { name: (editor.customName ?? '').trim(), price, duration: editor.duration },
+        );
         setServices((prev) => [...(prev ?? []), created]);
       } else if (editor.mode === 'edit') {
-        const updated = await proService.updateService(editor.service.id, { price, duration: editor.duration });
+        const updated = await proService.updateService(editor.service.id, {
+          price,
+          duration: editor.duration,
+          ...(editor.service.is_custom ? { name: editor.name.trim() } : {}),
+        });
         setServices((prev) => (prev ?? []).map((s) => (s.id === updated.id ? updated : s)));
       }
       setEditor(null);
@@ -139,6 +184,45 @@ export default function ProServicesScreen() {
 
         {error ? <View style={{ marginTop: 16 }}><ErrorBox message={error} onRetry={load} /></View> : null}
 
+        {!error && (
+          <Card style={styles.homeCard}>
+            <View style={styles.row}>
+              <View style={styles.homeIcon}><Ionicons name="home-outline" size={20} color={ui.primary} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={type.headline}>Je me déplace à domicile</Text>
+                <Text style={[type.secondary, { marginTop: 2 }]}>
+                  {home.offered ? 'Les clients peuvent vous réserver chez eux.' : 'Activez pour recevoir des demandes à domicile.'}
+                </Text>
+              </View>
+              <Switch
+                value={home.offered}
+                onValueChange={(offered) => saveHome({ offered })}
+                trackColor={{ false: ui.track, true: ui.primary }}
+                thumbColor={ui.white}
+              />
+            </View>
+            {home.offered && (
+              <View style={styles.feeRow}>
+                <Text style={[type.body, { flex: 1 }]}>Frais de déplacement</Text>
+                <View style={styles.feeInput}>
+                  <TextInput
+                    style={styles.feeText}
+                    value={feeText}
+                    onChangeText={(t) => setFeeText(t.replace(/\D/g, '').slice(0, 6))}
+                    onBlur={commitFee}
+                    onSubmitEditing={commitFee}
+                    keyboardType="number-pad"
+                    returnKeyType="done"
+                    placeholder="0"
+                    placeholderTextColor={ui.placeholder}
+                  />
+                  <Text style={styles.currency}>FCFA</Text>
+                </View>
+              </View>
+            )}
+          </Card>
+        )}
+
         {error && services.length === 0 ? null : services.length === 0 ? (
           <View style={{ marginTop: 24 }}>
             <EmptyState
@@ -156,7 +240,7 @@ export default function ProServicesScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={type.headline}>{s.hairstyle?.name ?? 'Prestation'}</Text>
                   <Text style={[type.secondary, { marginTop: 2 }]}>
-                    {formatDuration(s.duration)}{s.is_active ? '' : ' · masquée'}
+                    {formatDuration(s.duration)}{s.is_custom ? ' · personnalisée' : ''}{s.is_active ? '' : ' · masquée'}
                   </Text>
                 </View>
                 <Text style={styles.price}>{formatFcfa(s.price)}</Text>
@@ -194,7 +278,31 @@ export default function ProServicesScreen() {
                 {/* Choix de la coiffure */}
                 <Text style={styles.label}>Prestation</Text>
                 {editor.mode === 'edit' ? (
-                  <View style={styles.selected}><Text style={type.headline}>{editor.service.hairstyle?.name}</Text></View>
+                  editor.service.is_custom ? (
+                    <TextInput
+                      style={styles.nameInput}
+                      value={editor.name}
+                      onChangeText={(t) => setEditor({ ...editor, name: t.slice(0, 80) })}
+                      placeholder="Nom de la prestation"
+                      placeholderTextColor={ui.placeholder}
+                    />
+                  ) : (
+                    <View style={styles.selected}><Text style={type.headline}>{editor.service.hairstyle?.name}</Text></View>
+                  )
+                ) : editor.customName !== null ? (
+                  <>
+                    <TextInput
+                      style={styles.nameInput}
+                      value={editor.customName}
+                      onChangeText={(t) => setEditor({ ...editor, customName: t.slice(0, 80) })}
+                      placeholder="Ex. Nattes collées avec perles"
+                      placeholderTextColor={ui.placeholder}
+                      autoFocus={!editor.customName}
+                    />
+                    <TouchableOpacity onPress={() => setEditor({ ...editor, customName: null })} hitSlop={8}>
+                      <Text style={[styles.change, { marginTop: 10 }]}>Choisir dans le catalogue</Text>
+                    </TouchableOpacity>
+                  </>
                 ) : editor.hairstyle ? (
                   <TouchableOpacity style={styles.selected} onPress={() => setEditor({ ...editor, hairstyle: null })}>
                     <Text style={[type.headline, { flex: 1 }]}>{editor.hairstyle.name}</Text>
@@ -213,9 +321,21 @@ export default function ProServicesScreen() {
                         autoCorrect={false}
                       />
                     </View>
+                    {!exactMatch && (
+                      <TouchableOpacity
+                        style={styles.customRow}
+                        onPress={() => setEditor({ ...editor, customName: query.trim() })}
+                      >
+                        <Ionicons name="create-outline" size={20} color={ui.primary} />
+                        <Text style={[styles.change, { flex: 1 }]} numberOfLines={1}>
+                          {query.trim() ? `Créer « ${query.trim()} »` : 'Prestation hors catalogue'}
+                        </Text>
+                        <Ionicons name="chevron-forward" size={18} color={ui.primary} />
+                      </TouchableOpacity>
+                    )}
                     {available.length === 0 ? (
                       <Text style={[type.secondary, { marginTop: 12 }]}>
-                        {catalog.length === 0 ? 'Le catalogue de coiffures est vide.' : 'Aucune coiffure disponible pour cette recherche.'}
+                        {catalog.length === 0 ? 'Le catalogue de coiffures est vide.' : 'Aucune coiffure du catalogue ne correspond.'}
                       </Text>
                     ) : (
                       <View style={styles.list}>
@@ -237,7 +357,7 @@ export default function ProServicesScreen() {
                   </>
                 )}
 
-                {(editor.mode === 'edit' || editor.hairstyle) && (
+                {(editor.mode === 'edit' || editor.hairstyle || editor.customName !== null) && (
                   <>
                     <Text style={styles.label}>Prix</Text>
                     <View style={styles.priceInput}>
@@ -248,7 +368,7 @@ export default function ProServicesScreen() {
                         placeholder="0"
                         placeholderTextColor={ui.placeholder}
                         keyboardType="number-pad"
-                        autoFocus={editor.mode === 'add'}
+                        autoFocus={editor.mode === 'add' && !!editor.hairstyle}
                       />
                       <Text style={styles.currency}>FCFA</Text>
                     </View>
@@ -297,6 +417,13 @@ const styles = StyleSheet.create({
   change: { fontSize: 14, fontWeight: '700', color: ui.primary },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, borderRadius: radius.pill, backgroundColor: ui.surface, paddingHorizontal: 16 },
   searchInput: { flex: 1, fontSize: 16, color: ui.ink },
+  nameInput: { height: 52, borderRadius: radius.md, backgroundColor: ui.surface, paddingHorizontal: 16, fontSize: 16, fontWeight: '600', color: ui.ink },
+  customRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, padding: 14, borderRadius: radius.md, backgroundColor: ui.primarySoft },
+  homeCard: { marginTop: 20 },
+  homeIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: ui.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  feeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: ui.border },
+  feeInput: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, minWidth: 130, borderRadius: radius.pill, backgroundColor: ui.surface, paddingHorizontal: 16 },
+  feeText: { flex: 1, fontSize: 16, fontWeight: '700', color: ui.ink, textAlign: 'right' },
   list: { marginTop: 8 },
   listItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
   listBorder: { borderTopWidth: 1, borderTopColor: ui.border },

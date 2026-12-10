@@ -223,7 +223,16 @@ const Hairdresser = sequelize.define('Hairdresser', {
   },
   current_job_id: DataTypes.UUID,
   latitude: DataTypes.DECIMAL(10, 8),
-  longitude: DataTypes.DECIMAL(11, 8)
+  longitude: DataTypes.DECIMAL(11, 8),
+  // Déplacement à domicile : proposé ou non, et frais de déplacement en FCFA
+  offers_home_service: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false
+  },
+  home_service_fee: {
+    type: DataTypes.INTEGER,
+    defaultValue: 0
+  }
 }, {
   tableName: 'hairdressers',
   timestamps: true,
@@ -257,6 +266,11 @@ const Hairstyle = sequelize.define('Hairstyle', {
   is_active: {
     type: DataTypes.BOOLEAN,
     defaultValue: true
+  },
+  // Prestation hors catalogue créée par un coiffeur : absente du catalogue public
+  owner_hairdresser_id: {
+    type: DataTypes.UUID,
+    allowNull: true
   }
 }, {
   tableName: 'hairstyles',
@@ -316,6 +330,11 @@ const Booking = sequelize.define('Booking', {
     allowNull: false
   },
   estimated_duration: DataTypes.INTEGER,
+  // Frais de déplacement inclus dans client_price pour une prestation à domicile
+  travel_fee: {
+    type: DataTypes.DECIMAL(10, 2),
+    defaultValue: 0
+  },
   scheduled_time: DataTypes.DATE,
   started_at: DataTypes.DATE,
   completed_at: DataTypes.DATE,

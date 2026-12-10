@@ -33,6 +33,7 @@ router.get('/me/services', authenticate, services.listMine);
 router.post('/me/services', authenticate, services.createMine);
 router.put('/me/services/:serviceId', authenticate, services.updateMine);
 router.delete('/me/services/:serviceId', authenticate, services.deleteMine);
+router.put('/me/home-service', authenticate, services.updateHomeService);
 
 // Carte publique d'un coiffeur
 router.get('/:id/services', services.listPublic);

@@ -13,6 +13,9 @@ export interface ProBooking {
   service_fee?: number | string | null;
   status: BookingStatus;
   location_address?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  travel_fee?: number | string | null;
   estimated_duration?: number | null;
   scheduled_time?: string | null;
   created_at: string;
@@ -66,7 +69,15 @@ export interface ProService {
   price: number;
   duration: number;
   is_active: boolean;
+  /** Prestation hors catalogue, créée par le coiffeur */
+  is_custom?: boolean;
   hairstyle: { id: string; name: string; category?: string | null; photo?: string | null; description?: string | null; estimated_duration?: number } | null;
+}
+
+export interface HomeServiceSettings {
+  offered: boolean;
+  /** Frais de déplacement en FCFA */
+  fee: number;
 }
 
 export const proService = {
@@ -120,14 +131,26 @@ export const proService = {
 
   /* Carte des prestations */
   async services(): Promise<ProService[]> {
-    const { data } = await api.get<Envelope<{ services: ProService[] }>>('/hairdressers/me/services');
-    return data?.data?.services ?? [];
+    return (await this.menu()).services;
   },
-  async addService(body: { hairstyle_id: string; price: number; duration: number }): Promise<ProService> {
+  /** Carte complète : prestations et réglage du déplacement à domicile */
+  async menu(): Promise<{ services: ProService[]; homeService: HomeServiceSettings }> {
+    const { data } = await api.get<Envelope<{ services: ProService[]; home_service?: HomeServiceSettings }>>('/hairdressers/me/services');
+    return {
+      services: data?.data?.services ?? [],
+      homeService: data?.data?.home_service ?? { offered: false, fee: 0 },
+    };
+  },
+  async updateHomeService(body: Partial<HomeServiceSettings>): Promise<HomeServiceSettings> {
+    const { data } = await api.put<Envelope<HomeServiceSettings>>('/hairdressers/me/home-service', body);
+    return data.data;
+  },
+  /** hairstyle_id pour une coiffure du catalogue, name pour une prestation hors catalogue */
+  async addService(body: { hairstyle_id?: string; name?: string; price: number; duration: number }): Promise<ProService> {
     const { data } = await api.post<Envelope<ProService>>('/hairdressers/me/services', body);
     return data.data;
   },
-  async updateService(id: string, body: { price?: number; duration?: number; is_active?: boolean }): Promise<ProService> {
+  async updateService(id: string, body: { price?: number; duration?: number; is_active?: boolean; name?: string }): Promise<ProService> {
     const { data } = await api.put<Envelope<ProService>>(`/hairdressers/me/services/${id}`, body);
     return data.data;
   },

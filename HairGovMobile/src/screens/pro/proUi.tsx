@@ -1,8 +1,18 @@
 import { ReactNode } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ui } from '../../theme/ui';
-import { ProBooking, bookingDate, formatFcfa, HairdresserProfile, ProUser } from '../../services/pro.service';
+import { ProBooking, bookingDate, formatFcfa, toNumber, HairdresserProfile, ProUser } from '../../services/pro.service';
+
+/** Ouvre l'itinéraire vers l'adresse du client (Plans sur iOS, Google Maps ailleurs) */
+const openDirections = (b: ProBooking) => {
+  const lat = toNumber(b.latitude);
+  const lng = toNumber(b.longitude);
+  const url = Platform.OS === 'ios'
+    ? `http://maps.apple.com/?daddr=${lat},${lng}`
+    : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+  Linking.openURL(url).catch(() => {});
+};
 
 export const STATUS_LABEL: Record<string, { label: string; color: string; bg: string }> = {
   pending: { label: 'En attente', color: ui.warning, bg: ui.warningSoft },
@@ -119,6 +129,12 @@ export const BookingCard = ({ booking, children }: { booking: ProBooking; childr
         <View style={[styles.metaItem, { marginTop: 6 }]}>
           <Ionicons name="location-outline" size={16} color={ui.muted} />
           <Text style={[styles.metaText, { flex: 1 }]} numberOfLines={2}>{booking.location_address}</Text>
+          {booking.service_type === 'home' && toNumber(booking.latitude) !== 0 && (
+            <TouchableOpacity onPress={() => openDirections(booking)} hitSlop={8} style={styles.metaItem}>
+              <Ionicons name="navigate-outline" size={16} color={ui.primary} />
+              <Text style={[styles.metaText, { color: ui.primary, fontWeight: '700' }]}>Itinéraire</Text>
+            </TouchableOpacity>
+          )}
         </View>
       ) : null}
       {children}

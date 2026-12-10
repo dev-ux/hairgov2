@@ -435,7 +435,9 @@ exports.getHairstyles = async (req, res) => {
   try {
     const { Hairstyle } = require('../models');
     
+    // Les prestations personnalisées des coiffeurs ne font pas partie du catalogue
     const result = await Hairstyle.findAll({
+      where: { owner_hairdresser_id: null },
       order: [['created_at', 'DESC']]
     });
     
