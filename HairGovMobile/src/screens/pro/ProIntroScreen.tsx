@@ -66,7 +66,7 @@ export default function ProIntroScreen() {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <StatusBar barStyle="dark-content" />
-      <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()} hitSlop={12}>
+      <TouchableOpacity style={styles.back} onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] }))} hitSlop={12}>
         <Ionicons name="arrow-back" size={28} color={ui.ink} />
       </TouchableOpacity>
 

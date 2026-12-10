@@ -69,11 +69,13 @@ const LoginScreen = () => {
       <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
-          {navigation.canGoBack() ? (
-            <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12} style={styles.back}>
-              <Ionicons name="arrow-back" size={28} color={ui.ink} />
-            </TouchableOpacity>
-          ) : null}
+          <TouchableOpacity
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] }))}
+            hitSlop={12}
+            style={styles.back}
+          >
+            <Ionicons name="arrow-back" size={28} color={ui.ink} />
+          </TouchableOpacity>
           <Text style={styles.title}>Content de vous revoir !</Text>
         </View>
 

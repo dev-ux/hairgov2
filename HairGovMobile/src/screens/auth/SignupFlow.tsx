@@ -137,8 +137,10 @@ export default function SignupFlow({ role }: { role: Role }) {
   const goTo = (i: number) => { setError(null); setIndex(i); };
 
   const goBack = () => {
-    if (index === 0) navigation.goBack();
-    else goTo(index - 1);
+    if (index > 0) goTo(index - 1);
+    else if (navigation.canGoBack()) navigation.goBack();
+    // Écran ouvert sans écran précédent (lien, rechargement) : retour à l'accueil
+    else navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] });
   };
 
   const sendCode = async () => {
