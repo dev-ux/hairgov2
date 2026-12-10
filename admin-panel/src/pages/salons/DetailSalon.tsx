@@ -198,7 +198,7 @@ const DetailSalon: React.FC = () => {
           <Stack direction="row" spacing={1}>
             <Chip
               icon={salon.is_validated ? <CheckCircleIcon /> : <CancelIcon />}
-              label={salon.is_validated ? 'Validé' : 'Non validé'}
+              label={salon.is_validated ? 'Activé' : 'Désactivé'}
               color={salon.is_validated ? 'success' : 'warning'}
               size="small"
               sx={{ fontWeight: 600 }}

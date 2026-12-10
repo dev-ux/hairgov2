@@ -4,6 +4,7 @@ import {
   Text,
   TouchableOpacity,
   FlatList,
+  ScrollView,
   Alert,
   StyleSheet,
   Dimensions,
@@ -139,11 +140,12 @@ const CreateBookingScreen = ({ navigation }: any) => {
   return (
     <View style={styles.container}>
       {error ? (
-        <View style={styles.listContainer}>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.listContainer}>
           <ErrorBox message={error} onRetry={fetchSalons} />
-        </View>
+        </ScrollView>
       ) : (
         <FlatList
+          contentInsetAdjustmentBehavior="automatic"
           data={salons}
           renderItem={renderSalonItem}
           keyExtractor={(item) => item.id}

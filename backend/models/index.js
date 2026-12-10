@@ -603,7 +603,7 @@ const Salon = sequelize.define('Salon', {
   },
   is_validated: {
     type: DataTypes.BOOLEAN,
-    defaultValue: false
+    defaultValue: true
   }
 }, {
   tableName: 'salons',

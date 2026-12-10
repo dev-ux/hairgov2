@@ -29,6 +29,16 @@ const notifyHairdresserRejected = (user, reason) => {
 /**
  * Obtenir un coiffeur par son ID
  */
+// Les salons suivent le statut du coiffeur : visibles quand il est approuvé, masqués s'il est refusé.
+const syncSalonVisibility = async (hairdresserId, previousStatus, newStatus, transaction) => {
+  if (!db.Salon || previousStatus === newStatus) return;
+  if (newStatus === 'approved') {
+    await db.Salon.update({ is_validated: true }, { where: { hairdresser_id: hairdresserId }, transaction });
+  } else if (newStatus === 'rejected') {
+    await db.Salon.update({ is_validated: false }, { where: { hairdresser_id: hairdresserId }, transaction });
+  }
+};
+
 exports.getHairdresserById = async (req, res) => {
   try {
     const { id } = req.params;
@@ -156,6 +166,7 @@ exports.validateHairdresser = async (req, res) => {
     if (status === 'approved') {
       await hairdresser.user.update({ is_active: true }, { transaction });
     }
+    await syncSalonVisibility(hairdresser.id, previousStatus, status, transaction);
 
     await transaction.commit();
 
@@ -337,6 +348,7 @@ exports.toggleHairdresserStatus = async (req, res) => {
       is_available: is_active
     }, { transaction });
     console.log('Résultat de la mise à jour du coiffeur:', updatedHairdresser ? 'Succès' : 'Échec');
+    await syncSalonVisibility(hairdresser.id, previousStatus, newStatus, transaction);
     
     // Rafraîchir les instances pour s'assurer que les données sont à jour
     await Promise.all([
@@ -425,6 +437,7 @@ exports.updateHairdresser = async (req, res) => {
     if (Object.keys(hairdresserUpdates).length > 0) {
       await hairdresser.update(hairdresserUpdates, { transaction });
     }
+    await syncSalonVisibility(hairdresser.id, previousStatus, hairdresser.registration_status, transaction);
 
     await transaction.commit();
     await hairdresser.reload({ include: [{ model: db.User, as: 'user' }] });

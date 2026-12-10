@@ -247,7 +247,7 @@ export default function BarberSalonTab() {
         if (response.success) {
           setSalon(response.data);
           setCreatingMode(false);
-          Alert.alert('Succès', 'Votre salon a été créé.');
+          Alert.alert('Salon créé', response.message || 'Votre salon a été créé.');
         } else {
           Alert.alert('Erreur', response.message || 'Impossible de créer le salon.');
         }
@@ -488,10 +488,10 @@ export default function BarberSalonTab() {
                 })()}
               </View>
               <View style={[styles.infoRow, styles.infoBorder]}>
-                <Text style={styles.infoLabel}>Statut de validation</Text>
+                <Text style={styles.infoLabel}>Statut</Text>
                 {salon && (
                   <Badge
-                    label={salon.is_validated ? 'Validé' : 'En attente de validation'}
+                    label={salon.is_validated ? 'Activé' : 'Désactivé'}
                     tone={salon.is_validated ? 'success' : 'warning'}
                     icon={salon.is_validated ? 'checkmark-circle' : 'hourglass-outline'}
                   />

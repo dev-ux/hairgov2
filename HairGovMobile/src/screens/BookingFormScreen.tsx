@@ -215,6 +215,7 @@ const BookingFormScreen = ({ navigation }: any) => {
   return (
     <Screen edges={['bottom']}>
       <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
         style={styles.content}
         contentContainerStyle={styles.contentInner}
         keyboardShouldPersistTaps="handled"

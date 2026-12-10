@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Button, Paper, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, TablePagination, IconButton,
-  Tooltip, Chip, TextField, InputAdornment, CircularProgress, Alert, Avatar,
+  Tooltip, Chip, TextField, InputAdornment, CircularProgress, Alert, Avatar, Switch,
 } from '@mui/material';
 import AddSalonForm from '../../components/salons/AddSalonForm';
 import {
@@ -71,6 +71,20 @@ const SalonsPage: React.FC = () => {
   }, [page, rowsPerPage, searchTerm]);
 
   useEffect(() => { fetchSalons(); }, [fetchSalons]);
+
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const toggleSalon = async (salon: Salon) => {
+    const next = !salon.is_validated;
+    setTogglingId(salon.id);
+    try {
+      await api.patch(`/admin/salons/${salon.id}/validate`, { is_validated: next });
+      setSalons(list => list.map(s => (s.id === salon.id ? { ...s, is_validated: next } : s)));
+    } catch {
+      setError(next ? 'Impossible d’activer ce salon.' : 'Impossible de désactiver ce salon.');
+    } finally {
+      setTogglingId(null);
+    }
+  };
 
   const filtered = salons.filter(s => {
     if (!searchTerm) return true;
@@ -193,12 +207,23 @@ const SalonsPage: React.FC = () => {
                         </Box>
                       </TableCell>
                       <TableCell>
-                        <Chip
-                          icon={salon.is_validated ? <CheckCircleIcon /> : <CancelIcon />}
-                          label={salon.is_validated ? 'Validé' : 'En attente'}
-                          color={salon.is_validated ? 'success' : 'warning'}
-                          size="small"
-                        />
+                        <Box display="flex" alignItems="center" gap={1} onClick={e => e.stopPropagation()}>
+                          <Tooltip title={salon.is_validated ? 'Désactiver le salon' : 'Activer le salon'}>
+                            <Switch
+                              size="small"
+                              color="success"
+                              checked={!!salon.is_validated}
+                              disabled={togglingId === salon.id}
+                              onChange={() => toggleSalon(salon)}
+                            />
+                          </Tooltip>
+                          <Chip
+                            icon={salon.is_validated ? <CheckCircleIcon /> : <CancelIcon />}
+                            label={salon.is_validated ? 'Activé' : 'Désactivé'}
+                            color={salon.is_validated ? 'success' : 'default'}
+                            size="small"
+                          />
+                        </Box>
                       </TableCell>
                       <TableCell>
                         <Typography variant="body2">

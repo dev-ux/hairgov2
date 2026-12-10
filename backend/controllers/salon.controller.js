@@ -68,10 +68,13 @@ exports.getAllSalons = async (req, res) => {
 
     const { count, rows: salons } = await db.Salon.findAndCountAll({
       where: whereClause,
+      distinct: true,
       include: [
         {
           model: db.Hairdresser,
           as: 'hairdresser',
+          required: true,
+          where: { registration_status: 'approved' },
           include: [
             {
               model: db.User,
@@ -228,7 +231,9 @@ exports.createSalon = async (req, res) => {
       email,
       business_hours: parseHours(business_hours),
       photos,
-      is_validated: false // Nécessite une validation par l'admin
+      // Activé par défaut : le salon apparaît dès que le profil du coiffeur est approuvé
+      // (les listes publiques n'affichent que les coiffeurs approuvés).
+      is_validated: true
     }, { transaction });
 
     // Créer une notification pour tous les utilisateurs
@@ -311,7 +316,9 @@ exports.createSalon = async (req, res) => {
     
     res.status(201).json({
       success: true,
-      message: 'Salon créé avec succès. En attente de validation par un administrateur.',
+      message: hairdresser.registration_status === 'approved'
+        ? 'Salon créé : il est visible par les clients.'
+        : 'Salon créé : il sera visible dès que votre profil sera validé.',
       data: salon
     });
 
