@@ -44,13 +44,15 @@ if (!process.env.JWT_REFRESH_SECRET) {
 // Initialiser la base de données au démarrage
 sequelize.sync({ alter: true }).then(() => {
   console.log('✅ Base de données synchronisée');
-  // Photos perdues lors d'anciens déploiements (stockage disque avant Cloudinary)
-  return require('./utils/pruneLostUploads')
-    .pruneLostSalonPhotos(require('./models').Salon)
-    .catch(err => console.error('Nettoyage des photos introuvables impossible:', err.message));
 }).catch(err => {
   console.error('❌ Erreur de synchronisation DB:', err);
-});
+}).then(() =>
+  // Photos perdues lors d'anciens déploiements (stockage disque avant Cloudinary).
+  // Lancé même si la synchronisation échoue : la table des salons existe déjà.
+  require('./utils/pruneLostUploads')
+    .pruneLostSalonPhotos(require('./models').Salon)
+    .catch(err => console.error('Nettoyage des photos introuvables impossible:', err.message))
+);
 
 const app = express();
 
