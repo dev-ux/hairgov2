@@ -12,6 +12,9 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL, STORAGE_KEYS } from '../config/constants';
 import SlotPicker, { slotLabel } from '../components/SlotPicker';
+import ServiceLocationPicker, {
+  Coords, HomeService, NO_HOME_SERVICE, ServiceType, parseHomeService, resolveHomeCoords, formatFcfa,
+} from '../components/ServiceLocationPicker';
 import { ui, radius, type } from '../theme/ui';
 import { Screen, Button, Card, TextField, SectionTitle, Loading, EmptyState } from '../components/kit';
 
@@ -49,11 +52,14 @@ const BookingFormScreen = ({ navigation }: any) => {
   const [hairdresserId, setHairdresserId] = useState<string | null>(salon.hairdresser_id ?? null);
   const [slot, setSlot] = useState<string | null>(null);
   const [slotsVersion, setSlotsVersion] = useState(0);
+  const [serviceType, setServiceType] = useState<ServiceType>('salon');
+  const [homeService, setHomeService] = useState<HomeService>(NO_HOME_SERVICE);
+  const [homeAddress, setHomeAddress] = useState('');
+  const [homeCoords, setHomeCoords] = useState<Coords | null>(null);
   
   const [formData, setFormData] = useState({
     client_name: '',
     client_phone: '',
-    service_type: 'salon',
     location_address: salon.address,
     latitude: salon.latitude,
     longitude: salon.longitude,
@@ -79,6 +85,7 @@ const BookingFormScreen = ({ navigation }: any) => {
         const menuRes = await fetch(`${API_URL}/hairdressers/${ownerId}/services`).catch(() => null);
         const menu = menuRes?.ok ? await menuRes.json() : null;
         const services = menu?.data?.services ?? [];
+        setHomeService(parseHomeService(menu?.data?.home_service));
         if (services.length > 0) {
           setFromMenu(true);
           setHairstyles(services.map((sv: any) => ({
@@ -136,6 +143,12 @@ const BookingFormScreen = ({ navigation }: any) => {
       return;
     }
 
+    const atHome = serviceType === 'home';
+    if (atHome && !homeAddress.trim()) {
+      Alert.alert('Adresse requise', 'Indiquez l’adresse où le coiffeur doit venir.');
+      return;
+    }
+
     try {
       setSubmitting(true);
 
@@ -146,16 +159,26 @@ const BookingFormScreen = ({ navigation }: any) => {
       const userData = userDataStr ? JSON.parse(userDataStr) : null;
       const clientId = userData?.id ?? null;
 
+      let place = { address: formData.location_address, latitude: formData.latitude, longitude: formData.longitude };
+      if (atHome) {
+        const found = await resolveHomeCoords(homeAddress, homeCoords);
+        if (!found) {
+          Alert.alert('Adresse introuvable', 'Précisez votre adresse (quartier, commune) ou touchez « Utiliser ma position ».');
+          return;
+        }
+        place = { address: homeAddress.trim(), ...found };
+      }
+
       const bookingData = {
         client_name: formData.client_name,
         client_phone: formData.client_phone,
-        hairdresser_id: null,
+        hairdresser_id: hairdresserId,
         hairstyle_id: selectedHairstyle.id,
-        service_type: formData.service_type,
+        service_type: serviceType,
         scheduled_time: slot,
-        location_address: formData.location_address,
-        latitude: formData.latitude,
-        longitude: formData.longitude,
+        location_address: place.address,
+        latitude: place.latitude,
+        longitude: place.longitude,
         salon_id: salon.id,
         client_id: clientId,
       };
@@ -230,6 +253,21 @@ const BookingFormScreen = ({ navigation }: any) => {
             <Text style={[type.secondary, { marginTop: 2 }]} numberOfLines={2}>{salon.address}</Text>
           </View>
         </Card>
+
+        {/* Lieu */}
+        {hairdresserId && (
+          <>
+            <SectionTitle title="Où ?" />
+            <ServiceLocationPicker
+              value={serviceType}
+              onChange={setServiceType}
+              homeService={homeService}
+              address={homeAddress}
+              coords={homeCoords}
+              onAddressChange={(a, c) => { setHomeAddress(a); setHomeCoords(c); }}
+            />
+          </>
+        )}
 
         {/* Client */}
         <SectionTitle title="Vos informations" />
@@ -314,6 +352,16 @@ const BookingFormScreen = ({ navigation }: any) => {
                 <Text style={styles.summaryValue} numberOfLines={1}>{selectedHairstyle.name}</Text>
               </View>
               <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Lieu</Text>
+                <Text style={styles.summaryValue} numberOfLines={1}>{serviceType === 'home' ? 'À domicile' : 'En salon'}</Text>
+              </View>
+              {serviceType === 'home' && (
+                <View style={styles.summaryItem}>
+                  <Text style={styles.summaryLabel}>Déplacement</Text>
+                  <Text style={styles.summaryValue}>{homeService.fee > 0 ? formatFcfa(homeService.fee) : 'Offert'}</Text>
+                </View>
+              )}
+              <View style={styles.summaryItem}>
                 <Text style={styles.summaryLabel}>Rendez-vous</Text>
                 <Text style={styles.summaryValue} numberOfLines={1}>{slot ? slotLabel(slot) : 'À choisir'}</Text>
               </View>
@@ -322,8 +370,12 @@ const BookingFormScreen = ({ navigation }: any) => {
                 <Text style={styles.summaryValue}>{`${selectedHairstyle.estimated_duration} minutes`}</Text>
               </View>
               <View style={[styles.summaryItem, styles.summaryTotal]}>
-                <Text style={styles.summaryLabel}>Prix</Text>
-                <Text style={styles.summaryPrice}>{priceLabel(selectedHairstyle.price)}</Text>
+                <Text style={styles.summaryLabel}>{serviceType === 'home' ? 'Total' : 'Prix'}</Text>
+                <Text style={styles.summaryPrice}>
+                  {selectedHairstyle.price === null
+                    ? 'Prix à confirmer'
+                    : priceLabel(selectedHairstyle.price + (serviceType === 'home' ? homeService.fee : 0))}
+                </Text>
               </View>
             </Card>
           </>

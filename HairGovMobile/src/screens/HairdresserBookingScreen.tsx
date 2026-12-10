@@ -13,13 +13,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
-import * as Location from 'expo-location';
+import ServiceLocationPicker, {
+  Coords, HomeService, NO_HOME_SERVICE, parseHomeService, resolveHomeCoords,
+} from '../components/ServiceLocationPicker';
 import SlotPicker, { slotLabel } from '../components/SlotPicker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { API_URL } from '../config/constants';
 import {
-  Screen, ScreenHeader, Button, TextField, Card, SectionTitle, EmptyState, Loading, Chip,
+  Screen, ScreenHeader, Button, Card, SectionTitle, EmptyState, Loading,
 } from '../components/kit';
 import { ui, radius, type } from '../theme/ui';
 
@@ -38,13 +40,6 @@ interface Offer {
 const formatPrice = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} FCFA`;
 const priceLabel = (p: number | null) => (p === null ? 'Prix à confirmer' : formatPrice(p));
 
-type Coords = { latitude: number; longitude: number };
-
-/** Adresse lisible à partir du géocodage inverse d'iOS / Android */
-const formatPlace = (p: Location.LocationGeocodedAddress) =>
-  [p.name && p.name !== p.street ? p.name : null, p.street, p.district, p.city]
-    .filter((x, i, all): x is string => !!x && all.indexOf(x) === i)
-    .join(', ');
 
 export default function HairdresserBookingScreen() {
   const route = useRoute<RouteProps>();
@@ -58,9 +53,8 @@ export default function HairdresserBookingScreen() {
   const [serviceType, setServiceType] = useState<'home' | 'salon'>(initialServiceType ?? 'salon');
   const [address, setAddress] = useState('');
   const [coords, setCoords] = useState<Coords | null>(null); // position de l'adresse à domicile
-  const [locating, setLocating] = useState(false);
-  const [homeOffered, setHomeOffered] = useState(false);
-  const [travelFee, setTravelFee] = useState(0);
+  const [homeService, setHomeService] = useState<HomeService>(NO_HOME_SERVICE);
+  const travelFee = homeService.fee;
   const [slot, setSlot] = useState<string | null>(null);
   const [slotsVersion, setSlotsVersion] = useState(0); // force le rechargement des créneaux
   const [submitting, setSubmitting] = useState(false);
@@ -92,11 +86,9 @@ export default function HairdresserBookingScreen() {
       const menuRes = await fetch(`${API_URL}/hairdressers/${hairdresserId}/services`);
       const menu = menuRes.ok ? await menuRes.json() : null;
       const services = menu?.data?.services ?? [];
-      const home = menu?.data?.home_service;
-      const offersHome = !!home?.offered;
-      setHomeOffered(offersHome);
-      setTravelFee(offersHome ? Number(home?.fee) || 0 : 0);
-      if (!offersHome) setServiceType('salon');
+      const home = parseHomeService(menu?.data?.home_service);
+      setHomeService(home);
+      if (!home.offered) setServiceType('salon');
       if (services.length > 0) {
         setFromMenu(true);
         setHairstyles(services.map((s: any) => ({
@@ -126,46 +118,6 @@ export default function HairdresserBookingScreen() {
   };
 
 
-  const chooseHome = () => {
-    if (homeOffered) {
-      setServiceType('home');
-      return;
-    }
-    Alert.alert('Pas de déplacement', `${hairdresserName} ne se déplace pas à domicile pour le moment. Vous pouvez réserver en salon.`);
-  };
-
-  const useMyPosition = async () => {
-    setLocating(true);
-    try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Localisation refusée', 'Autorisez la localisation dans les réglages, ou saisissez votre adresse.');
-        return;
-      }
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const point = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-      setCoords(point);
-      const [place] = await Location.reverseGeocodeAsync(point).catch(() => []);
-      const label = place ? formatPlace(place) : '';
-      setAddress(label || `Position GPS (${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)})`);
-    } catch {
-      Alert.alert('Position introuvable', 'Impossible d’obtenir votre position. Saisissez votre adresse.');
-    } finally {
-      setLocating(false);
-    }
-  };
-
-  /** Coordonnées de l'adresse : position GPS si utilisée, sinon géocodage de l'adresse saisie */
-  const resolveHomeCoords = async (): Promise<Coords | null> => {
-    if (coords) return coords;
-    try {
-      const [hit] = await Location.geocodeAsync(`${address}, Côte d'Ivoire`);
-      return hit ? { latitude: hit.latitude, longitude: hit.longitude } : null;
-    } catch {
-      return null;
-    }
-  };
-
   const handleSubmit = async () => {
     if (!selectedHairstyle) {
       Alert.alert('Prestation requise', 'Veuillez choisir une prestation.');
@@ -191,7 +143,7 @@ export default function HairdresserBookingScreen() {
 
       let point: Coords = { latitude: 5.3486, longitude: -4.0082 };
       if (serviceType === 'home') {
-        const found = await resolveHomeCoords();
+        const found = await resolveHomeCoords(address, coords);
         if (!found) {
           Alert.alert('Adresse introuvable', 'Précisez votre adresse (quartier, commune) ou touchez « Utiliser ma position ».');
           return;
@@ -265,47 +217,15 @@ export default function HairdresserBookingScreen() {
       >
         {/* Type de prestation */}
         <SectionTitle title="Où ?" />
-        <View style={styles.typeRow}>
-          <Chip
-            label="En salon"
-            icon="business-outline"
-            active={serviceType === 'salon'}
-            onPress={() => setServiceType('salon')}
-          />
-          <Chip
-            label="À domicile"
-            icon="home-outline"
-            active={serviceType === 'home'}
-            onPress={chooseHome}
-          />
-        </View>
-        {!homeOffered && (
-          <Text style={[type.caption, { marginTop: 8 }]}>Ce coiffeur ne se déplace pas à domicile pour le moment.</Text>
-        )}
-
-        {serviceType === 'home' && (
-          <View style={{ marginTop: 16 }}>
-            <TextField
-              label="Adresse où le coiffeur doit venir"
-              icon="location-outline"
-              value={address}
-              onChangeText={(t) => { setAddress(t); setCoords(null); }}
-              placeholder="Ex. : Cocody Angré, 8e tranche, villa 12"
-            />
-            <Button
-              label={coords ? 'Position utilisée' : 'Utiliser ma position'}
-              icon={coords ? 'checkmark-circle' : 'navigate-outline'}
-              variant="soft"
-              small
-              loading={locating}
-              onPress={useMyPosition}
-              style={{ alignSelf: 'flex-start', marginTop: 10 }}
-            />
-            <Text style={[type.caption, { marginTop: 8 }]}>
-              {travelFee > 0 ? `Frais de déplacement : ${formatPrice(travelFee)}.` : 'Déplacement offert par ce coiffeur.'}
-            </Text>
-          </View>
-        )}
+        <ServiceLocationPicker
+          value={serviceType}
+          onChange={setServiceType}
+          homeService={homeService}
+          hairdresserName={hairdresserName}
+          address={address}
+          coords={coords}
+          onAddressChange={(a, c) => { setAddress(a); setCoords(c); }}
+        />
 
         {/* Prestation */}
         <SectionTitle title="Prestation" />
@@ -446,7 +366,6 @@ const styles = StyleSheet.create({
   subtitle: { textAlign: 'center', marginTop: -8, marginBottom: 4, paddingHorizontal: 60 },
   scrollContent: { paddingHorizontal: 20, paddingBottom: 32 },
 
-  typeRow: { flexDirection: 'row', gap: 10 },
 
   serviceCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   serviceCardActive: { borderColor: ui.primary, backgroundColor: ui.primarySoft },
