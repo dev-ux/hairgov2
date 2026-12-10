@@ -310,7 +310,7 @@ export default function BarberSalonTab() {
   if (!salon && !creatingMode) {
     return (
       <Screen edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
           <Text style={type.display}>Mon salon</Text>
           <View style={{ marginTop: 24 }}>
             <EmptyState
@@ -331,7 +331,7 @@ export default function BarberSalonTab() {
     return (
       <Screen edges={['bottom']}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <Text style={type.display}>Créer mon salon</Text>
             <Text style={[type.secondary, { marginTop: 6 }]}>
               Présentez votre salon aux clients de Scizz.
@@ -421,7 +421,7 @@ export default function BarberSalonTab() {
   return (
     <Screen edges={['bottom']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.titleRow}>
             <Text style={[type.display, { flex: 1 }]}>Mon salon</Text>
             {!editingMode && salon && (

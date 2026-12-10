@@ -48,7 +48,14 @@ export default function ProServicesScreen() {
       setServices(list);
       setCatalog((styles.data?.data?.hairstyles ?? []).filter((h) => h.is_active !== false));
     } catch (e: any) {
-      setError(e?.message ?? 'Impossible de charger vos prestations.');
+      const status = e?.status ?? e?.response?.status;
+      setError(
+        status === 404
+          ? "Les tarifs ne sont pas encore disponibles sur le serveur. Réessayez dans quelques minutes."
+          : status === 502 || status === 503
+            ? 'Le serveur redémarre. Réessayez dans un instant.'
+            : 'Impossible de charger vos prestations. Vérifiez votre connexion.',
+      );
       setServices((prev) => prev ?? []);
     }
   }, []);
@@ -125,14 +132,14 @@ export default function ProServicesScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <Text style={type.secondary}>
           Fixez le prix et la durée de chaque prestation. Ce sont ces prix que vos clients voient au moment de réserver.
         </Text>
 
         {error ? <View style={{ marginTop: 16 }}><ErrorBox message={error} onRetry={load} /></View> : null}
 
-        {services.length === 0 ? (
+        {error && services.length === 0 ? null : services.length === 0 ? (
           <View style={{ marginTop: 24 }}>
             <EmptyState
               icon="pricetags-outline"
@@ -183,7 +190,7 @@ export default function ProServicesScreen() {
                 <View style={{ width: 28 }} />
               </View>
 
-              <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+              <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
                 {/* Choix de la coiffure */}
                 <Text style={styles.label}>Prestation</Text>
                 {editor.mode === 'edit' ? (

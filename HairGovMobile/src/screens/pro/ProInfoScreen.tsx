@@ -97,7 +97,7 @@ export default function ProInfoScreen() {
   return (
     <SafeAreaView style={styles.root} edges={['bottom']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <TouchableOpacity style={styles.avatarWrap} onPress={choosePhoto} activeOpacity={0.8}>
             {photo ? (
               <Image source={{ uri: photo }} style={styles.avatar} />

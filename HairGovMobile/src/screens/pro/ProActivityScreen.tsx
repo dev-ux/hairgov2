@@ -57,7 +57,7 @@ export default function ProActivityScreen() {
   return (
     <SafeAreaView style={styles.root} edges={['bottom']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={styles.label}>Métier</Text>
           <View style={styles.chips}>
             {PROFESSIONS.map((p) => (
