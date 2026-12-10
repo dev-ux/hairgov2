@@ -766,6 +766,50 @@ const HairdresserService = sequelize.define('HairdresserService', {
 });
 
 // ==========================================
+// COMPTABILITÉ DU COIFFEUR : recettes hors app et dépenses saisies à la main
+// (les rendez-vous terminés et les commissions sont repris automatiquement)
+// ==========================================
+const AccountEntry = sequelize.define('AccountEntry', {
+  id: {
+    type: DataTypes.UUID,
+    defaultValue: DataTypes.UUIDV4,
+    primaryKey: true
+  },
+  hairdresser_id: {
+    type: DataTypes.UUID,
+    allowNull: false
+  },
+  kind: {
+    type: DataTypes.ENUM('income', 'expense'),
+    allowNull: false
+  },
+  // Montant en FCFA, toujours positif
+  amount: {
+    type: DataTypes.INTEGER,
+    allowNull: false
+  },
+  category: {
+    type: DataTypes.STRING(40),
+    allowNull: false
+  },
+  label: DataTypes.STRING(120),
+  payment_method: {
+    type: DataTypes.STRING(20),
+    allowNull: false,
+    defaultValue: 'cash'
+  },
+  entry_date: {
+    type: DataTypes.DATEONLY,
+    allowNull: false
+  }
+}, {
+  tableName: 'account_entries',
+  timestamps: true,
+  underscored: true,
+  indexes: [{ fields: ['hairdresser_id', 'entry_date'] }]
+});
+
+// ==========================================
 // RELATIONS
 // ==========================================
 User.hasOne(Hairdresser, { foreignKey: 'user_id', as: 'hairdresserProfile' });
@@ -783,6 +827,7 @@ Hairstyle.belongsToMany(Hairdresser, {
 });
 
 Hairdresser.hasMany(HairdresserService, { foreignKey: 'hairdresser_id', as: 'services' });
+Hairdresser.hasMany(AccountEntry, { foreignKey: 'hairdresser_id', as: 'accountEntries' });
 HairdresserService.belongsTo(Hairdresser, { foreignKey: 'hairdresser_id', as: 'hairdresser' });
 HairdresserService.belongsTo(Hairstyle, { foreignKey: 'hairstyle_id', as: 'hairstyle' });
 
@@ -1005,5 +1050,6 @@ module.exports = {
   FavoriteHairdresser,
   FavoriteSalon,
   FavoriteHairstyle,
-  HairdresserService
+  HairdresserService,
+  AccountEntry
 };

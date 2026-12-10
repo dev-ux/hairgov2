@@ -82,6 +82,48 @@ export interface HomeServiceSettings {
   zones: { id: string; name: string; fee: number }[];
 }
 
+export type EntryKind = 'income' | 'expense';
+
+export interface AccountLine {
+  id: string;
+  /** manual : saisie du coiffeur ; app : rendez-vous terminé ; commission : frais Scizz */
+  source: 'manual' | 'app' | 'commission';
+  kind: EntryKind;
+  amount: number;
+  amount_unknown?: boolean;
+  category: string;
+  label: string | null;
+  payment_method: string | null;
+  travel_fee?: number;
+  entry_date: string;
+  editable: boolean;
+}
+
+export interface AccountSummary {
+  from: string;
+  to: string;
+  income: {
+    total: number;
+    app: { total: number; count: number; unpriced: number };
+    manual: { total: number; count: number };
+    by_category: { category: string; total: number }[];
+  };
+  expenses: { total: number; count: number; by_category: { category: string; total: number }[] };
+  commissions: { total: number; count: number };
+  net: number;
+  by_payment_method: { method: string; total: number }[];
+  series: { unit: 'day' | 'month'; points: { period: string; income: number; expense: number }[] };
+}
+
+export interface AccountEntryInput {
+  kind: EntryKind;
+  amount: number;
+  category: string;
+  payment_method: string;
+  entry_date: string;
+  label?: string | null;
+}
+
 export const proService = {
   async me(): Promise<ProUser> {
     const { data } = await api.get<Envelope<{ user: ProUser }>>('/auth/me');
@@ -157,6 +199,23 @@ export const proService = {
     return data.data;
   },
   removeService: (id: string) => api.delete(`/hairdressers/me/services/${id}`),
+
+  /* Comptabilité */
+  async accounting(from: string, to: string): Promise<{ summary: AccountSummary; lines: AccountLine[] }> {
+    const { data } = await api.get<Envelope<{ summary: AccountSummary; lines: AccountLine[] }>>(
+      `/hairdressers/me/accounting?from=${from}&to=${to}`,
+    );
+    return data.data;
+  },
+  async addEntry(body: AccountEntryInput): Promise<AccountLine> {
+    const { data } = await api.post<Envelope<AccountLine>>('/hairdressers/me/accounting/entries', body);
+    return data.data;
+  },
+  async updateEntry(id: string, body: Partial<AccountEntryInput>): Promise<AccountLine> {
+    const { data } = await api.put<Envelope<AccountLine>>(`/hairdressers/me/accounting/entries/${id}`, body);
+    return data.data;
+  },
+  removeEntry: (id: string) => api.delete(`/hairdressers/me/accounting/entries/${id}`),
 };
 
 export const toNumber = (v: unknown) => {

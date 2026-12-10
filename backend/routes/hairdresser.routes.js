@@ -3,6 +3,7 @@ const router = express.Router();
 const { authenticate } = require('../middleware/auth.middleware');
 const hairdresserController = require('../controllers/hairdresser.controller');
 const services = require('../controllers/hairdresserService.controller');
+const accounting = require('../controllers/accounting.controller');
 
 // Routes publiques
 router.get('/', hairdresserController.getAllHairdressers);
@@ -34,6 +35,10 @@ router.post('/me/services', authenticate, services.createMine);
 router.put('/me/services/:serviceId', authenticate, services.updateMine);
 router.delete('/me/services/:serviceId', authenticate, services.deleteMine);
 router.put('/me/home-service', authenticate, services.updateHomeService);
+router.get('/me/accounting', authenticate, accounting.overview);
+router.post('/me/accounting/entries', authenticate, accounting.create);
+router.put('/me/accounting/entries/:entryId', authenticate, accounting.update);
+router.delete('/me/accounting/entries/:entryId', authenticate, accounting.remove);
 
 // Carte publique d'un coiffeur
 router.get('/:id/services', services.listPublic);
