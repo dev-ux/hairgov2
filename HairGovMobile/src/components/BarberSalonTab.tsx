@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { createSalonWithPhotos, createSalon, getMySalon, updateSalon, CreateSalonData, Salon } from '../services/salon.service';
 import AddressSelector from './AddressSelector';
+import { cityLabel } from '../data/ivoryCoastCities';
 import OpeningHoursEditor, { DEFAULT_HOURS, parseBusinessHours, summarizeBusinessHours } from './OpeningHoursEditor';
 import { Screen, Button, TextField, Card, SectionTitle, EmptyState, Loading, Badge } from './kit';
 import { ui, radius, type } from '../theme/ui';
@@ -156,7 +157,7 @@ export default function BarberSalonTab() {
   const handleAddressSelect = (city: any) => {
     setFormData(prev => ({
       ...prev,
-      address: city.name,
+      address: cityLabel(city),
       latitude: city.latitude,
       longitude: city.longitude
     }));

@@ -11,23 +11,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { ui, radius, type } from '../theme/ui';
 import { EmptyState } from './kit';
-import { searchCities } from '../data/ivoryCoastCities';
+import { searchCities, IvoryCoastCity } from '../data/ivoryCoastCities';
 
-interface City {
-  id: number;
-  name: string;
-  alternateNames: string[];
-  latitude: number;
-  longitude: number;
-  featureClass: string;
-  featureCode: string;
-  country: string;
-  adminCodes: string[];
-  population: number;
-  elevation: number;
-  timezone: string;
-  modificationDate: string;
-}
+type City = IvoryCoastCity;
 
 interface AddressSelectorProps {
   visible: boolean;
@@ -46,7 +32,7 @@ const AddressSelector: React.FC<AddressSelectorProps> = ({
   const [selectedCity, setSelectedCity] = useState<City | null>(null);
 
   const filteredCities = useMemo(() => {
-    return searchCities(searchQuery).slice(0, 50); // Limiter à 50 résultats
+    return searchCities(searchQuery);
   }, [searchQuery]);
 
   const handleCitySelect = (city: City) => {
@@ -68,8 +54,7 @@ const AddressSelector: React.FC<AddressSelectorProps> = ({
       <View style={{ flex: 1 }}>
         <Text style={styles.cityName}>{item.name}</Text>
         <Text style={styles.cityMeta}>
-          {item.latitude.toFixed(4)}, {item.longitude.toFixed(4)}
-          {item.population > 0 ? ` · ${item.population.toLocaleString('fr-FR')} habitants` : ''}
+          {item.area === 'Abidjan' ? 'Commune d’Abidjan' : `Région ${item.area}`}
         </Text>
       </View>
       <Ionicons name="chevron-forward" size={20} color={ui.placeholder} />
