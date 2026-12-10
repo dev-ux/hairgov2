@@ -1077,7 +1077,7 @@ exports.getHairdresserDetails = async (req, res) => {
       user: userDetails,
       hairstyles: hairstyles,
       average_rating: parseFloat(hairdresserBasic.average_rating) || 0,
-      rating_count: 0, // Pas de comptage disponible depuis Rating table
+      rating_count: await Rating.count({ where: { hairdresser_id: hairdresserBasic.id } }),
       total_jobs: parseInt(hairdresserBasic.total_jobs) || 0,
       is_available: hairdresserBasic.is_available || false
     };

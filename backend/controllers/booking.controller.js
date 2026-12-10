@@ -864,99 +864,63 @@ exports.completeBooking = async (req, res) => {
  * Noter un coiffeur
  */
 exports.rateHairdresser = async (req, res) => {
-  const transaction = await sequelize.transaction();
-
+  const fail = (status, code, message) => res.status(status).json({ success: false, error: { code, message } });
   try {
     const { id } = req.params;
-    const { rating, comment } = req.body;
+    const rating = Number(req.body?.rating);
+    const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim().slice(0, 1000) : '';
+
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return fail(400, 'INVALID_RATING', 'Choisissez une note de 1 à 5 étoiles.');
+    }
 
     const booking = await Booking.findByPk(id);
-
-    if (!booking) {
-      await transaction.rollback();
-      return res.status(404).json({
-        success: false,
-        error: {
-          code: 'BOOKING_NOT_FOUND',
-          message: 'Réservation introuvable'
-        }
-      });
+    // Seul le client de la réservation peut la noter
+    if (!booking || booking.client_id !== req.userId) {
+      return fail(404, 'BOOKING_NOT_FOUND', 'Réservation introuvable');
     }
-
     if (booking.status !== 'completed') {
-      await transaction.rollback();
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'BOOKING_NOT_COMPLETED',
-          message: 'La prestation doit être terminée pour évaluer'
-        }
-      });
+      return fail(400, 'BOOKING_NOT_COMPLETED', 'Vous pourrez donner votre avis une fois la prestation terminée.');
+    }
+    if (!booking.hairdresser_id) {
+      return fail(400, 'NO_HAIRDRESSER', 'Aucun coiffeur n’est associé à cette réservation.');
+    }
+    if (await Rating.findOne({ where: { booking_id: id } })) {
+      return fail(409, 'ALREADY_RATED', 'Vous avez déjà donné votre avis sur cette prestation.');
     }
 
-    // Vérifier si déjà noté
-    const existingRating = await Rating.findOne({
-      where: { booking_id: id }
-    });
+    const result = await sequelize.transaction(async (transaction) => {
+      await Rating.create({
+        booking_id: id,
+        hairdresser_id: booking.hairdresser_id,
+        client_id: booking.client_id,
+        rating,
+        comment: comment || null
+      }, { transaction });
 
-    if (existingRating) {
-      await transaction.rollback();
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'ALREADY_RATED',
-          message: 'Vous avez déjà noté cette prestation'
-        }
+      // Moyenne recalculée dans la transaction, avec la nouvelle note
+      const stats = await Rating.findOne({
+        where: { hairdresser_id: booking.hairdresser_id },
+        attributes: [
+          [sequelize.fn('AVG', sequelize.col('rating')), 'average'],
+          [sequelize.fn('COUNT', sequelize.col('id')), 'count']
+        ],
+        raw: true,
+        transaction
       });
-    }
-
-    // Créer l'évaluation
-    await Rating.create({
-      booking_id: id,
-      hairdresser_id: booking.hairdresser_id,
-      client_id: booking.client_id,
-      rating,
-      comment
-    }, { transaction });
-
-    // Recalculer la moyenne du coiffeur
-    const avgRating = await Rating.findOne({
-      where: { hairdresser_id: booking.hairdresser_id },
-      attributes: [
-        [sequelize.fn('AVG', sequelize.col('rating')), 'average']
-      ],
-      raw: true
+      const average = Math.round((parseFloat(stats.average) || rating) * 100) / 100;
+      await Hairdresser.update({ average_rating: average }, { where: { id: booking.hairdresser_id }, transaction });
+      return { average, count: parseInt(stats.count, 10) || 1 };
     });
-
-    await Hairdresser.update(
-      { average_rating: parseFloat(avgRating.average).toFixed(2) },
-      { 
-        where: { id: booking.hairdresser_id },
-        transaction 
-      }
-    );
-
-    await transaction.commit();
 
     res.status(201).json({
       success: true,
-      message: 'Évaluation enregistrée',
-      data: {
-        rating,
-        new_average: parseFloat(avgRating.average).toFixed(2)
-      }
+      message: 'Merci, votre avis a été enregistré.',
+      data: { rating, comment, new_average: result.average, rating_count: result.count }
     });
-
   } catch (error) {
-    await transaction.rollback();
     console.error('Rate hairdresser error:', error);
-    res.status(500).json({
-      success: false,
-      error: {
-        code: 'RATING_ERROR',
-        message: 'Erreur lors de l\'évaluation'
-      }
-    });
+    fail(500, 'RATING_ERROR', 'Impossible d’enregistrer votre avis.');
   }
 };
 
@@ -1333,14 +1297,26 @@ exports.getClientBookings = async (req, res) => {
           model: Hairstyle,
           as: 'hairstyle',
           attributes: ['id', 'name', 'description', 'estimated_duration', 'category']
+        },
+        {
+          model: Rating,
+          as: 'rating',
+          attributes: ['id', 'rating', 'comment', 'created_at'],
+          required: false
         }
       ],
       order: [['created_at', 'DESC']]
     });
 
+    // has_rating : l'app n'affiche « Donner un avis » que pour les prestations pas encore notées
+    const list = bookings.map((b) => {
+      const plain = b.get({ plain: true });
+      return { ...plain, has_rating: !!plain.rating };
+    });
+
     res.status(200).json({
       success: true,
-      data: { bookings }
+      data: { bookings: list }
     });
 
   } catch (error) {

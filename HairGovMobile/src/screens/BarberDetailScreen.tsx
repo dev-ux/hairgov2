@@ -39,7 +39,28 @@ interface HairdresserDetail {
   created_at: string;
   description?: string;
   rating_count?: number;
+  reviews: Review[];
 }
+
+interface Review {
+  id: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+  client_name: string;
+}
+
+const reviewDate = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+};
+
+/** « Awa K. » : prénom et initiale du nom, par discrétion */
+const shortName = (full?: string | null) => {
+  const parts = String(full || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'Client';
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.` : parts[0];
+};
 
 const BarberDetailScreen = () => {
   const navigation = useNavigation<Nav>();
@@ -84,6 +105,13 @@ const BarberDetailScreen = () => {
             created_at: h.created_at,
             description: h.description || '',
             rating_count: h.rating_count || 0,
+            reviews: (Array.isArray(h.recent_ratings) ? h.recent_ratings : []).map((r: any) => ({
+              id: String(r.id),
+              rating: Number(r.rating) || 0,
+              comment: r.comment || null,
+              created_at: r.created_at,
+              client_name: shortName(r.client?.full_name),
+            })),
           });
         } else {
           throw new Error('Format de réponse inattendu');
@@ -187,9 +215,23 @@ const BarberDetailScreen = () => {
         <Card style={styles.ratingCard}>
           <Stars value={barber.average_rating} size={18} />
           <Text style={type.secondary}>
-            {barber.average_rating.toFixed(1)} / 5 · {barber.rating_count || 0} avis
+            {barber.rating_count ? `${barber.average_rating.toFixed(1)} / 5 · ${barber.rating_count} avis` : 'Pas encore d’avis'}
           </Text>
         </Card>
+        {barber.reviews.length > 0 && (
+          <View style={{ gap: 10, marginTop: 10 }}>
+            {barber.reviews.map((r) => (
+              <Card key={r.id}>
+                <View style={styles.reviewHead}>
+                  <Text style={type.headline} numberOfLines={1}>{r.client_name}</Text>
+                  <Stars value={r.rating} size={14} />
+                </View>
+                {r.comment ? <Text style={[type.body, { marginTop: 6 }]}>{r.comment}</Text> : null}
+                <Text style={[type.caption, { marginTop: 6 }]}>{reviewDate(r.created_at)}</Text>
+              </Card>
+            ))}
+          </View>
+        )}
 
         {/* À propos */}
         {barber.description ? (
@@ -257,6 +299,7 @@ const styles = StyleSheet.create({
   statLabel: { ...type.caption, marginTop: 2 },
 
   ratingCard: { alignItems: 'center', gap: 8 },
+  reviewHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
 
   cta: {
     backgroundColor: ui.white,

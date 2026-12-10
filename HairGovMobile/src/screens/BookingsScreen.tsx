@@ -265,7 +265,11 @@ export const BookingsScreen = () => {
         Alert.alert('Merci !', 'Votre avis a bien été enregistré.');
         fetchBookings();
       } else {
-        Alert.alert('Envoi impossible', data.message || 'Impossible d’enregistrer votre avis.');
+        Alert.alert('Envoi impossible', data?.error?.message || data.message || 'Impossible d’enregistrer votre avis.');
+        if (data?.error?.code === 'ALREADY_RATED') {
+          setRatingModal({ visible: false, bookingId: null });
+          fetchBookings();
+        }
       }
     } catch {
       Alert.alert('Envoi impossible', 'Une erreur est survenue. Réessayez plus tard.');
@@ -508,6 +512,7 @@ export const BookingsScreen = () => {
               value={comment}
               onChangeText={setComment}
               placeholder="Décrivez votre expérience…"
+              maxLength={1000}
               placeholderTextColor={ui.placeholder}
               multiline
               numberOfLines={3}
