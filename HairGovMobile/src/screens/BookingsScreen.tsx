@@ -10,6 +10,7 @@ import {
   TextInput,
   Alert,
   ScrollView,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -36,9 +37,37 @@ type Booking = {
   service_fee: number;
   estimated_duration: number;
   created_at: string;
-  hairdresser?: { full_name: string; profile_photo?: string };
+  // L'API renvoie le nom et la photo du coiffeur dans hairdresser.user
+  hairdresser?: { full_name?: string; profile_photo?: string; user?: { full_name?: string; profile_photo?: string | null } };
   salon?: { name: string; address: string };
   has_rating?: boolean;
+};
+
+/** Nom du coiffeur (ou du salon) et sa photo */
+const providerOf = (b: Booking) =>
+  b.hairdresser?.user?.full_name || b.hairdresser?.full_name || b.salon?.name || 'Coiffeur';
+
+const photoOf = (b: Booking) => {
+  const url = b.hairdresser?.user?.profile_photo || b.hairdresser?.profile_photo;
+  if (!url || url.startsWith('file://')) return null;
+  if (/^https?:\/\//.test(url)) return url;
+  const base = API_URL.replace('/api/v1', '');
+  return url.startsWith('/') ? `${base}${url}` : `${base}/uploads/photos/${url.split('/').pop()}`;
+};
+
+const initialsOf = (name: string) =>
+  name.split(/\s+/).filter(Boolean).map((n) => n[0]).join('').toUpperCase().slice(0, 2) || 'C';
+
+const Avatar = ({ booking, size = 48 }: { booking: Booking; size?: number }) => {
+  const uri = photoOf(booking);
+  const box = { width: size, height: size, borderRadius: size / 2 };
+  return uri ? (
+    <Image source={{ uri }} style={[box, { backgroundColor: ui.surface }]} />
+  ) : (
+    <View style={[box, { backgroundColor: ui.primarySoft, alignItems: 'center', justifyContent: 'center' }]}>
+      <Text style={{ color: ui.primary, fontWeight: '800', fontSize: size * 0.36 }}>{initialsOf(providerOf(booking))}</Text>
+    </View>
+  );
 };
 
 type FilterKey = 'all' | 'pending' | 'accepted' | 'in_progress' | 'completed' | 'cancelled';
@@ -73,7 +102,7 @@ const BookingDetailModal = ({
   if (!booking) return null;
   const b = booking;
   const status = statusOf(b.status);
-  const provider = b.hairdresser?.full_name || b.salon?.name || 'Coiffeur';
+  const provider = providerOf(b);
 
   return (
     <View style={[sheet.card, { paddingBottom: 24 + insets.bottom }]}>
@@ -295,11 +324,12 @@ export const BookingsScreen = () => {
 
   const renderItem = ({ item }: { item: Booking }) => {
     const status = statusOf(item.status);
-    const provider = item.hairdresser?.full_name || item.salon?.name || 'Coiffeur';
+    const provider = providerOf(item);
 
     return (
       <Card onPress={() => setDetailModal({ visible: true, booking: item })}>
         <View style={styles.cardTop}>
+          <Avatar booking={item} />
           <View style={{ flex: 1 }}>
             <Text style={type.headline} numberOfLines={1}>{provider}</Text>
             <Text style={[type.secondary, { marginTop: 2 }]} numberOfLines={1}>
@@ -568,7 +598,7 @@ const styles = StyleSheet.create({
 
   list: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 120, gap: 12 },
 
-  cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 12 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
   infoGrid: { gap: 6 },
   infoItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   infoText: { fontSize: 14, color: ui.muted, flex: 1 },
