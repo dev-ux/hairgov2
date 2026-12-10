@@ -1,106 +1,60 @@
-require('dotenv').config();
-const { Sequelize } = require('sequelize');
-const bcrypt = require('bcryptjs');
+// Crée ou met à jour un compte administrateur.
+// Le mot de passe n'est jamais écrit dans le code : il est lu dans ADMIN_PASSWORD.
+//
+// Sur Render (onglet Shell du service) :
+//   ADMIN_EMAIL=contact@kobinatech.com ADMIN_PASSWORD='VotreMotDePasse' node scripts/createAdmin.js
+//
+// Variables : ADMIN_EMAIL, ADMIN_PASSWORD (requis), ADMIN_NAME, ADMIN_PHONE (optionnels)
+const { sequelize, User } = require('../models');
 
-// Configuration de la connexion à la base de données
-const sequelize = new Sequelize(
-  process.env.DB_NAME,
-  process.env.DB_USER,
-  process.env.DB_PASSWORD,
-  {
-    host: process.env.DB_HOST,
-    port: process.env.DB_PORT,
-    dialect: 'postgres',
-    logging: false
+const email = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+// Retire les marqueurs de collage du terminal si le mot de passe a été collé
+const password = (process.env.ADMIN_PASSWORD || '').replace(/\x1b\[20[01]~/g, '').replace(/[\r\n]+$/, '');
+const fullName = process.env.ADMIN_NAME || 'Administrateur Scizz';
+// Le téléphone est obligatoire en base : numéro technique par défaut
+const phone = process.env.ADMIN_PHONE || '+99900000000001';
+
+const fail = (msg) => {
+  console.error(`✖ ${msg}`);
+  process.exit(1);
+};
+
+async function run() {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('ADMIN_EMAIL manquant ou invalide.');
+  if (password.length < 8 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
+    fail('ADMIN_PASSWORD doit contenir au moins 8 caractères, une majuscule, une minuscule et un chiffre.');
   }
-);
 
-// Modèle User
-const User = sequelize.define('User', {
-  id: {
-    type: Sequelize.UUID,
-    defaultValue: Sequelize.UUIDV4,
-    primaryKey: true
-  },
-  email: {
-    type: Sequelize.STRING(255),
-    unique: true,
-    allowNull: true,
-    validate: { isEmail: true }
-  },
-  phone: {
-    type: Sequelize.STRING(20),
-    allowNull: false,
-    unique: true,
-    validate: { is: /^\+[1-9]\d{1,14}$/ }
-  },
-  password_hash: {
-    type: Sequelize.STRING(255),
-    allowNull: true
-  },
-  user_type: {
-    type: Sequelize.ENUM('client', 'hairdresser', 'admin'),
-    allowNull: false
-  },
-  full_name: {
-    type: Sequelize.STRING(255),
-    allowNull: false
-  },
-  is_active: {
-    type: Sequelize.BOOLEAN,
-    defaultValue: true
-  },
-  is_verified: {
-    type: Sequelize.BOOLEAN,
-    defaultValue: false
-  }
-}, {
-  tableName: 'users',
-  timestamps: true,
-  underscored: true
-});
+  await sequelize.authenticate();
 
-// Fonction pour créer un administrateur
-async function createAdmin() {
-  try {
-    // Vérifier si l'admin existe déjà
-    const existingAdmin = await User.findOne({ where: { email: 'admin@hairgo.com' } });
-    
-    if (existingAdmin) {
-      console.log('Un administrateur avec cet email existe déjà.');
-      process.exit(0);
+  const existing = await User.findOne({
+    where: sequelize.where(sequelize.fn('lower', sequelize.col('email')), email),
+  });
+
+  if (existing) {
+    if (existing.user_type !== 'admin') {
+      fail(`Un compte ${existing.user_type} utilise déjà ${email}. Choisissez une autre adresse.`);
     }
-
-    // Hasher le mot de passe
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash('Admin123!', salt);
-
-    // Créer l'administrateur
-    const admin = await User.create({
-      full_name: 'Admin HairGo',
-      email: 'admin@hairgo.com',
-      phone: '+33600000000', // Numéro factice, nécessaire car le champ est obligatoire
-      password_hash: hashedPassword,
+    existing.password_hash = password; // haché par le hook beforeUpdate
+    existing.is_active = true;
+    existing.is_verified = true;
+    await existing.save();
+    console.log(`✔ Mot de passe de l'administrateur ${email} mis à jour.`);
+  } else {
+    await User.create({
+      full_name: fullName,
+      email,
+      phone,
+      password_hash: password, // haché par le hook beforeCreate
       user_type: 'admin',
+      is_active: true,
       is_verified: true,
-      is_active: true
     });
-
-    console.log('Administrateur créé avec succès:');
-    console.log({
-      id: admin.id,
-      email: admin.email,
-      user_type: admin.user_type,
-      is_verified: admin.is_verified,
-      is_active: admin.is_active
-    });
-    
-    process.exit(0);
-  } catch (error) {
-    console.error('Erreur lors de la création de l\'administrateur:', error);
-    process.exit(1);
+    console.log(`✔ Administrateur ${email} créé.`);
   }
+
+  await sequelize.close();
+  process.exit(0);
 }
 
-// Exécuter la fonction
-createAdmin();
+run().catch((error) => fail(`Erreur : ${error.message}`));

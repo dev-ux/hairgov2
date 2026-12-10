@@ -3,7 +3,7 @@ const express = require('express');
 const router = express.Router();
 const authController = require('../controllers/auth.controller');
 const { validateRegister, validateLogin, validateAdminRegister, validateHairdresserRegister } = require('../validators/auth.validator');
-const { authenticate } = require('../middleware/auth.middleware');
+const { authenticate, isAdmin } = require('../middleware/auth.middleware');
 const emailVerification = require('../controllers/emailVerification.controller');
 const { uploadProfilePhoto } = require('../middleware/upload.middleware');
 
@@ -67,9 +67,9 @@ router.post('/logout', authenticate, authController.logout);
 /**
  * @route   POST /api/v1/auth/register/admin
  * @desc    Créer un compte administrateur
- * @access  Private (à sécuriser avec un middleware d'authentification admin)
+ * @access  Private (administrateur connecté uniquement)
  */
-router.post('/register/admin', validateAdminRegister, authController.registerAdmin);
+router.post('/register/admin', authenticate, isAdmin, validateAdminRegister, authController.registerAdmin);
 
 /**
  * @route   POST /api/v1/auth/verify-phone

@@ -13,9 +13,10 @@ let sequelize;
 
 if (process.env.NODE_ENV === 'production') {
   // Render envoie parfois "hairgo-db connectionString" → on utilise les vraies vars DB
-  const dbUrl = process.env.DATABASE_URL;
+  // Retire les espaces et les marqueurs de collage du terminal (ESC[200~ / ESC[201~)
+  const dbUrl = (process.env.DATABASE_URL || '').replace(/\x1b\[20[01]~/g, '').trim();
   
-  if (dbUrl && !dbUrl.includes('connectionString') && dbUrl.startsWith('postgres://')) {
+  if (dbUrl && !dbUrl.includes('connectionString') && /^postgres(ql)?:\/\//.test(dbUrl)) {
     // URL PostgreSQL valide → Sequelize standard
     sequelize = new Sequelize(dbUrl, {
       dialect: 'postgres',
