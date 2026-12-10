@@ -40,6 +40,7 @@ import ProInfoScreen from '../screens/pro/ProInfoScreen';
 import BarberSalonTab from '../components/BarberSalonTab';
 import ReservationDetailScreen from '../screens/ReservationDetailScreen';
 import LoginScreen from '@screens/auth/LoginScreen';
+import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
 import UserProfileScreen from '../screens/UserProfileScreen';
 import HairstylesGalleryScreen from '../screens/HairstylesGalleryScreen';
 import HairstyleDetailScreen from '../screens/HairstyleDetailScreen';
@@ -56,7 +57,7 @@ export type RootStackParamList = {
   Account: undefined;
   Login: { userType?: 'client' | 'coiffeur' } | undefined;
   Register: { userType?: 'client' | 'coiffeur' };
-  ForgotPassword: undefined;
+  ForgotPassword: { identifier?: string } | undefined;
   Main: undefined;
   BarberHome: undefined;
   // Espace coiffeur
@@ -218,6 +219,11 @@ export const AppNavigator = () => {
             animation: 'slide_from_right',
             headerShown: false,
           }}
+        />
+        <Stack.Screen
+          name="ForgotPassword"
+          component={ForgotPasswordScreen}
+          options={{ animation: 'slide_from_right', headerShown: false }}
         />
         <Stack.Screen 
           name="Register" 

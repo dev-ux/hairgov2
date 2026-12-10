@@ -89,7 +89,12 @@ const postJson = async <T>(path: string, body: unknown): Promise<T> => {
   const data = await response.json().catch(() => null);
   if (!response.ok || !data?.success) {
     throw Object.assign(
-      new Error(data?.error?.message || data?.errors?.[0]?.message || data?.message || 'Une erreur est survenue. Réessayez.'),
+      new Error(
+        data?.error?.message || data?.errors?.[0]?.message || data?.message
+          || (response.status === 404 ? 'Ce service n’est pas encore disponible sur le serveur. Réessayez plus tard.'
+            : response.status === 502 || response.status === 503 ? 'Le serveur démarre, réessayez dans quelques secondes.'
+              : 'Une erreur est survenue. Réessayez.'),
+      ),
       { code: data?.error?.code as string | undefined }
     );
   }
@@ -105,6 +110,21 @@ export const AuthService = {
   /** Vérifie le code ; renvoie le jeton à joindre à l'inscription */
   verifyEmailCode(verification_id: string, code: string) {
     return postJson<{ email_token: string; email: string }>('/auth/email/verify-code', { verification_id, code });
+  },
+
+  /** Mot de passe oublié : envoie un code à l'adresse e-mail du compte (identifiant = e-mail ou téléphone) */
+  requestPasswordReset(identifier: string) {
+    return postJson<{ reset_id: string; dev_code?: string }>('/auth/password/forgot', { identifier });
+  },
+
+  /** Vérifie le code de réinitialisation ; renvoie le jeton permettant de choisir un nouveau mot de passe */
+  verifyPasswordResetCode(reset_id: string, code: string) {
+    return postJson<{ reset_token: string }>('/auth/password/verify-code', { reset_id, code });
+  },
+
+  /** Enregistre le nouveau mot de passe */
+  resetPassword(reset_token: string, password: string) {
+    return postJson<unknown>('/auth/password/reset', { reset_token, password });
   },
 
   // Connexion utilisateur

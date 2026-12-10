@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, StatusBar, Linking, TextInput,
+  View, Text, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, StatusBar, TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -116,7 +116,7 @@ const LoginScreen = () => {
           <TouchableOpacity
             style={styles.forgot}
             hitSlop={8}
-            onPress={() => Linking.openURL(`mailto:contact@scizz.ci?subject=${encodeURIComponent('Mot de passe oublié')}&body=${encodeURIComponent(`Mon identifiant : ${phone}`)}`)}
+            onPress={() => navigation.navigate('ForgotPassword', { identifier: phone.trim() || undefined })}
           >
             <Text style={styles.forgotText}>Mot de passe oublié ?</Text>
           </TouchableOpacity>

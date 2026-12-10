@@ -5,6 +5,7 @@ const authController = require('../controllers/auth.controller');
 const { validateRegister, validateLogin, validateAdminRegister, validateHairdresserRegister } = require('../validators/auth.validator');
 const { authenticate, isAdmin } = require('../middleware/auth.middleware');
 const emailVerification = require('../controllers/emailVerification.controller');
+const passwordReset = require('../controllers/passwordReset.controller');
 const { uploadProfilePhoto } = require('../middleware/upload.middleware');
 
 /**
@@ -90,6 +91,15 @@ router.post('/resend-otp', authController.resendOTP);
  * @desc    Demande de réinitialisation mot de passe
  * @access  Public
  */
+/**
+ * @route   POST /api/v1/auth/password/forgot | /password/verify-code | /password/reset
+ * @desc    Réinitialisation du mot de passe par code envoyé par e-mail
+ * @access  Public
+ */
+router.post('/password/forgot', passwordReset.forgot);
+router.post('/password/verify-code', passwordReset.verifyCode);
+router.post('/password/reset', passwordReset.reset);
+
 router.post('/forgot-password', authController.forgotPassword);
 
 /**
