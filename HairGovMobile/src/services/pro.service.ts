@@ -76,8 +76,10 @@ export interface ProService {
 
 export interface HomeServiceSettings {
   offered: boolean;
-  /** Frais de déplacement en FCFA */
+  /** Frais de déplacement en FCFA (quand aucune commune n'est définie) */
   fee: number;
+  /** Communes desservies, avec leurs frais de déplacement */
+  zones: { id: string; name: string; fee: number }[];
 }
 
 export const proService = {
@@ -138,7 +140,7 @@ export const proService = {
     const { data } = await api.get<Envelope<{ services: ProService[]; home_service?: HomeServiceSettings }>>('/hairdressers/me/services');
     return {
       services: data?.data?.services ?? [],
-      homeService: data?.data?.home_service ?? { offered: false, fee: 0 },
+      homeService: { offered: false, fee: 0, ...data?.data?.home_service, zones: data?.data?.home_service?.zones ?? [] },
     };
   },
   async updateHomeService(body: Partial<HomeServiceSettings>): Promise<HomeServiceSettings> {

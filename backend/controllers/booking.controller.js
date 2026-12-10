@@ -1,6 +1,6 @@
 // controllers/booking.controller.js
 const db = require('../models');
-const { priceFor } = require('./hairdresserService.controller');
+const { priceFor, travelFeeFor } = require('./hairdresserService.controller');
 const { checkSlot } = require('../services/availability.service');
 const { Op, Sequelize } = require('sequelize');
 
@@ -143,9 +143,10 @@ exports.createBookingPublic = async (req, res) => {
       });
     }
     let travel_fee = 0;
+    let homeAddress = location_address;
     if (service_type === 'home') {
       const homeHairdresser = hairdresser_id
-        ? await Hairdresser.findByPk(hairdresser_id, { attributes: ['id', 'offers_home_service', 'home_service_fee'] })
+        ? await Hairdresser.findByPk(hairdresser_id, { attributes: ['id', 'offers_home_service', 'home_service_fee', 'home_service_zones'] })
         : null;
       if (!homeHairdresser || !homeHairdresser.offers_home_service) {
         await transaction.rollback();
@@ -163,7 +164,19 @@ exports.createBookingPublic = async (req, res) => {
           error: { code: 'ADDRESS_REQUIRED', message: 'Indiquez l’adresse où le coiffeur doit se rendre.' }
         });
       }
-      travel_fee = Number(homeHairdresser.home_service_fee) || 0;
+      const travel = travelFeeFor(homeHairdresser, req.body.home_zone);
+      if (travel.error) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          error: { code: 'ZONE_NOT_SERVED', message: travel.error }
+        });
+      }
+      travel_fee = travel.fee;
+      // Commune choisie ajoutée à l'adresse pour le coiffeur
+      if (travel.zone && !String(location_address).toLowerCase().includes(travel.zone.name.toLowerCase())) {
+        homeAddress = `${String(location_address).trim()} (${travel.zone.name})`;
+      }
     }
 
     // Le créneau doit être libre et dans les horaires du coiffeur
@@ -196,7 +209,7 @@ exports.createBookingPublic = async (req, res) => {
       travel_fee,
       estimated_duration: pricing.duration,
       scheduled_time,
-      location_address,
+      location_address: homeAddress,
       latitude,
       longitude,
       status: 'pending',

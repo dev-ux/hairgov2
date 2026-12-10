@@ -14,7 +14,7 @@ import { useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 import ServiceLocationPicker, {
-  Coords, HomeService, NO_HOME_SERVICE, parseHomeService, resolveHomeCoords,
+  Coords, HomeService, NO_HOME_SERVICE, parseHomeService, resolveHomeCoords, travelFeeOf,
 } from '../components/ServiceLocationPicker';
 import SlotPicker, { slotLabel } from '../components/SlotPicker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -54,7 +54,9 @@ export default function HairdresserBookingScreen() {
   const [address, setAddress] = useState('');
   const [coords, setCoords] = useState<Coords | null>(null); // position de l'adresse à domicile
   const [homeService, setHomeService] = useState<HomeService>(NO_HOME_SERVICE);
-  const travelFee = homeService.fee;
+  const [zoneId, setZoneId] = useState<string | null>(null);
+  const zone = homeService.zones.find((z) => z.id === zoneId) ?? null;
+  const travelFee = travelFeeOf(homeService, zoneId) ?? 0;
   const [slot, setSlot] = useState<string | null>(null);
   const [slotsVersion, setSlotsVersion] = useState(0); // force le rechargement des créneaux
   const [submitting, setSubmitting] = useState(false);
@@ -127,6 +129,10 @@ export default function HairdresserBookingScreen() {
       Alert.alert('Créneau requis', 'Veuillez choisir un jour et un horaire.');
       return;
     }
+    if (serviceType === 'home' && homeService.zones.length > 0 && !zone) {
+      Alert.alert('Commune requise', 'Choisissez votre commune parmi celles où le coiffeur se déplace.');
+      return;
+    }
     if (serviceType === 'home' && !address.trim()) {
       Alert.alert('Adresse requise', 'Veuillez indiquer votre adresse pour une prestation à domicile.');
       return;
@@ -143,7 +149,7 @@ export default function HairdresserBookingScreen() {
 
       let point: Coords = { latitude: 5.3486, longitude: -4.0082 };
       if (serviceType === 'home') {
-        const found = await resolveHomeCoords(address, coords);
+        const found = await resolveHomeCoords(address, coords, zone?.name);
         if (!found) {
           Alert.alert('Adresse introuvable', 'Précisez votre adresse (quartier, commune) ou touchez « Utiliser ma position ».');
           return;
@@ -158,6 +164,7 @@ export default function HairdresserBookingScreen() {
         client_phone: clientPhone,
         hairstyle_id: selectedHairstyle.id,
         service_type: serviceType,
+        home_zone: serviceType === 'home' ? zoneId : undefined,
         scheduled_time: slot,
         location_address: serviceType === 'home' ? address.trim() : `Salon de ${hairdresserName}`,
         latitude: point.latitude,
@@ -225,6 +232,8 @@ export default function HairdresserBookingScreen() {
           address={address}
           coords={coords}
           onAddressChange={(a, c) => { setAddress(a); setCoords(c); }}
+          zoneId={zoneId}
+          onZoneChange={setZoneId}
         />
 
         {/* Prestation */}
@@ -297,7 +306,7 @@ export default function HairdresserBookingScreen() {
               {serviceType === 'home' && (
                 <>
                   <SummaryRow label="Prix de la prestation" value={priceLabel(selectedHairstyle.price)} />
-                  <SummaryRow label="Déplacement" value={travelFee > 0 ? formatPrice(travelFee) : 'Offert'} />
+                  <SummaryRow label="Déplacement" value={travelFeeOf(homeService, zoneId) === null ? 'Selon votre commune' : travelFee > 0 ? formatPrice(travelFee) : 'Offert'} />
                 </>
               )}
               <View style={styles.summarySep} />

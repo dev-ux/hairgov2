@@ -11,6 +11,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import api from '../../api';
 import { proService, ProService, HomeServiceSettings, formatFcfa } from '../../services/pro.service';
 import { Button, Card, EmptyState, ErrorBox, Loading } from '../../components/kit';
+import HomeZonesEditor from '../../components/HomeZonesEditor';
 import { ui, radius, type } from '../../theme/ui';
 
 type Hairstyle = { id: string; name: string; category?: string | null; estimated_duration?: number; is_active?: boolean };
@@ -38,7 +39,7 @@ export default function ProServicesScreen() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
-  const [home, setHome] = useState<HomeServiceSettings>({ offered: false, fee: 0 });
+  const [home, setHome] = useState<HomeServiceSettings>({ offered: false, fee: 0, zones: [] });
   const [feeText, setFeeText] = useState('0');
 
   const load = useCallback(async () => {
@@ -103,7 +104,7 @@ export default function ProServicesScreen() {
     setHome({ ...home, ...next });
     try {
       const saved = await proService.updateHomeService(next);
-      setHome(saved);
+      setHome({ ...saved, zones: saved.zones ?? [] });
       setFeeText(String(saved.fee));
     } catch (e: any) {
       setHome(previous);
@@ -202,6 +203,15 @@ export default function ProServicesScreen() {
               />
             </View>
             {home.offered && (
+              <View style={styles.zones}>
+                <HomeZonesEditor
+                  zones={home.zones}
+                  defaultFee={home.fee}
+                  onChange={(zones) => saveHome({ zones })}
+                />
+              </View>
+            )}
+            {home.offered && home.zones.length === 0 && (
               <View style={styles.feeRow}>
                 <Text style={[type.body, { flex: 1 }]}>Frais de déplacement</Text>
                 <View style={styles.feeInput}>
@@ -420,6 +430,7 @@ const styles = StyleSheet.create({
   nameInput: { height: 52, borderRadius: radius.md, backgroundColor: ui.surface, paddingHorizontal: 16, fontSize: 16, fontWeight: '600', color: ui.ink },
   customRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, padding: 14, borderRadius: radius.md, backgroundColor: ui.primarySoft },
   homeCard: { marginTop: 20 },
+  zones: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: ui.border },
   homeIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: ui.primarySoft, alignItems: 'center', justifyContent: 'center' },
   feeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: ui.border },
   feeInput: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, minWidth: 130, borderRadius: radius.pill, backgroundColor: ui.surface, paddingHorizontal: 16 },

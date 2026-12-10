@@ -13,7 +13,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL, STORAGE_KEYS } from '../config/constants';
 import SlotPicker, { slotLabel } from '../components/SlotPicker';
 import ServiceLocationPicker, {
-  Coords, HomeService, NO_HOME_SERVICE, ServiceType, parseHomeService, resolveHomeCoords, formatFcfa,
+  Coords, HomeService, NO_HOME_SERVICE, ServiceType, parseHomeService, resolveHomeCoords, travelFeeOf, formatFcfa,
 } from '../components/ServiceLocationPicker';
 import { ui, radius, type } from '../theme/ui';
 import { Screen, Button, Card, TextField, SectionTitle, Loading, EmptyState } from '../components/kit';
@@ -54,6 +54,9 @@ const BookingFormScreen = ({ navigation }: any) => {
   const [slotsVersion, setSlotsVersion] = useState(0);
   const [serviceType, setServiceType] = useState<ServiceType>('salon');
   const [homeService, setHomeService] = useState<HomeService>(NO_HOME_SERVICE);
+  const [zoneId, setZoneId] = useState<string | null>(null);
+  const zone = homeService.zones.find((z) => z.id === zoneId) ?? null;
+  const travelFee = travelFeeOf(homeService, zoneId) ?? 0;
   const [homeAddress, setHomeAddress] = useState('');
   const [homeCoords, setHomeCoords] = useState<Coords | null>(null);
   
@@ -144,6 +147,10 @@ const BookingFormScreen = ({ navigation }: any) => {
     }
 
     const atHome = serviceType === 'home';
+    if (atHome && homeService.zones.length > 0 && !zone) {
+      Alert.alert('Commune requise', 'Choisissez votre commune parmi celles où le coiffeur se déplace.');
+      return;
+    }
     if (atHome && !homeAddress.trim()) {
       Alert.alert('Adresse requise', 'Indiquez l’adresse où le coiffeur doit venir.');
       return;
@@ -161,7 +168,7 @@ const BookingFormScreen = ({ navigation }: any) => {
 
       let place = { address: formData.location_address, latitude: formData.latitude, longitude: formData.longitude };
       if (atHome) {
-        const found = await resolveHomeCoords(homeAddress, homeCoords);
+        const found = await resolveHomeCoords(homeAddress, homeCoords, zone?.name);
         if (!found) {
           Alert.alert('Adresse introuvable', 'Précisez votre adresse (quartier, commune) ou touchez « Utiliser ma position ».');
           return;
@@ -175,6 +182,7 @@ const BookingFormScreen = ({ navigation }: any) => {
         hairdresser_id: hairdresserId,
         hairstyle_id: selectedHairstyle.id,
         service_type: serviceType,
+        home_zone: atHome ? zoneId : undefined,
         scheduled_time: slot,
         location_address: place.address,
         latitude: place.latitude,
@@ -265,6 +273,8 @@ const BookingFormScreen = ({ navigation }: any) => {
               address={homeAddress}
               coords={homeCoords}
               onAddressChange={(a, c) => { setHomeAddress(a); setHomeCoords(c); }}
+              zoneId={zoneId}
+              onZoneChange={setZoneId}
             />
           </>
         )}
@@ -358,7 +368,7 @@ const BookingFormScreen = ({ navigation }: any) => {
               {serviceType === 'home' && (
                 <View style={styles.summaryItem}>
                   <Text style={styles.summaryLabel}>Déplacement</Text>
-                  <Text style={styles.summaryValue}>{homeService.fee > 0 ? formatFcfa(homeService.fee) : 'Offert'}</Text>
+                  <Text style={styles.summaryValue}>{travelFeeOf(homeService, zoneId) === null ? 'Selon votre commune' : travelFee > 0 ? formatFcfa(travelFee) : 'Offert'}</Text>
                 </View>
               )}
               <View style={styles.summaryItem}>
@@ -374,7 +384,7 @@ const BookingFormScreen = ({ navigation }: any) => {
                 <Text style={styles.summaryPrice}>
                   {selectedHairstyle.price === null
                     ? 'Prix à confirmer'
-                    : priceLabel(selectedHairstyle.price + (serviceType === 'home' ? homeService.fee : 0))}
+                    : priceLabel(selectedHairstyle.price + (serviceType === 'home' ? travelFee : 0))}
                 </Text>
               </View>
             </Card>

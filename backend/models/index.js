@@ -232,6 +232,25 @@ const Hairdresser = sequelize.define('Hairdresser', {
   home_service_fee: {
     type: DataTypes.INTEGER,
     defaultValue: 0
+  },
+  // Communes desservies et frais de déplacement de chacune : [{ id, name, fee }]
+  // Liste vide : les frais home_service_fee s'appliquent partout.
+  home_service_zones: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    get() {
+      const value = this.getDataValue('home_service_zones');
+      if (!value) return [];
+      try {
+        const list = JSON.parse(value);
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
+    },
+    set(value) {
+      this.setDataValue('home_service_zones', Array.isArray(value) && value.length ? JSON.stringify(value) : null);
+    }
   }
 }, {
   tableName: 'hairdressers',

@@ -24,10 +24,50 @@ const serialize = (service) => ({
   hairstyle: service.hairstyle || null,
 });
 
+const MAX_ZONES = 40;
+
 const homeService = (hairdresser) => ({
   offered: !!hairdresser.offers_home_service,
   fee: Number(hairdresser.home_service_fee) || 0,
+  zones: hairdresser.home_service_zones || [],
 });
+
+const validFee = (value) => {
+  const fee = Number(value);
+  return Number.isInteger(fee) && fee >= 0 && fee <= MAX_TRAVEL_FEE ? fee : null;
+};
+
+/** Zones envoyées par l'app : [{ id, name, fee }] ; renvoie la liste nettoyée ou un message d'erreur */
+const parseZones = (value) => {
+  if (!Array.isArray(value)) return { error: 'Liste de communes invalide.' };
+  if (value.length > MAX_ZONES) return { error: `${MAX_ZONES} communes au maximum.` };
+  const seen = new Set();
+  const zones = [];
+  for (const z of value) {
+    const id = typeof z?.id === 'string' ? z.id.trim().slice(0, 60) : '';
+    const name = cleanName(z?.name).slice(0, 60);
+    const fee = validFee(z?.fee);
+    if (!id || !name) return { error: 'Commune invalide.' };
+    if (fee === null) return { error: `Frais de déplacement invalides pour ${name}.` };
+    if (seen.has(id)) continue;
+    seen.add(id);
+    zones.push({ id, name, fee });
+  }
+  return { zones };
+};
+
+/**
+ * Frais de déplacement pour une réservation à domicile.
+ * Avec des communes définies, le client doit être dans l'une d'elles ; sinon frais uniques.
+ * Renvoie { fee, zone } ou { error }.
+ */
+const travelFeeFor = (hairdresser, zoneId) => {
+  const zones = hairdresser.home_service_zones || [];
+  if (zones.length === 0) return { fee: Number(hairdresser.home_service_fee) || 0, zone: null };
+  const zone = zones.find((z) => z.id === zoneId);
+  if (!zone) return { error: 'Ce coiffeur ne se déplace pas dans votre commune.' };
+  return { fee: Number(zone.fee) || 0, zone };
+};
 
 const cleanName = (value) =>
   typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
@@ -182,7 +222,7 @@ exports.listPublic = async (req, res) => {
   try {
     const hairdresser = await Hairdresser.findOne({
       where: { id: req.params.id, registration_status: 'approved' },
-      attributes: ['id', 'offers_home_service', 'home_service_fee'],
+      attributes: ['id', 'offers_home_service', 'home_service_fee', 'home_service_zones'],
     });
     if (!hairdresser) return fail(res, 404, 'HAIRDRESSER_NOT_FOUND', 'Coiffeur introuvable.');
     const services = await HairdresserService.findAll({
@@ -197,7 +237,7 @@ exports.listPublic = async (req, res) => {
   }
 };
 
-/** PUT /hairdressers/me/home-service { offered, fee } : se déplacer à domicile et à quel tarif */
+/** PUT /hairdressers/me/home-service { offered?, fee?, zones? } : se déplacer à domicile, où et à quel tarif */
 exports.updateHomeService = async (req, res) => {
   try {
     const hairdresser = await ownHairdresser(req.userId);
@@ -205,11 +245,14 @@ exports.updateHomeService = async (req, res) => {
     const updates = {};
     if (req.body?.offered !== undefined) updates.offers_home_service = req.body.offered === true || req.body.offered === 'true';
     if (req.body?.fee !== undefined) {
-      const fee = Number(req.body.fee);
-      if (!Number.isInteger(fee) || fee < 0 || fee > MAX_TRAVEL_FEE) {
-        return fail(res, 400, 'INVALID_FEE', 'Indiquez des frais de déplacement valides en FCFA.');
-      }
+      const fee = validFee(req.body.fee);
+      if (fee === null) return fail(res, 400, 'INVALID_FEE', 'Indiquez des frais de déplacement valides en FCFA.');
       updates.home_service_fee = fee;
+    }
+    if (req.body?.zones !== undefined) {
+      const parsed = parseZones(req.body.zones);
+      if (parsed.error) return fail(res, 400, 'INVALID_ZONES', parsed.error);
+      updates.home_service_zones = parsed.zones;
     }
     await hairdresser.update(updates);
     res.json({ success: true, data: homeService(hairdresser) });
@@ -220,6 +263,7 @@ exports.updateHomeService = async (req, res) => {
 };
 
 exports.homeService = homeService;
+exports.travelFeeFor = travelFeeFor;
 
 /**
  * Prix et durée d'une réservation, calculés côté serveur (le prix envoyé par l'app est ignoré).

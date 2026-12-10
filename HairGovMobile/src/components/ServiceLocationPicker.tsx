@@ -9,17 +9,40 @@ import { type } from '../theme/ui';
 export type ServiceType = 'salon' | 'home';
 export type Coords = { latitude: number; longitude: number };
 
-export interface HomeService {
-  offered: boolean;
-  /** Frais de déplacement en FCFA */
+export interface HomeZone {
+  id: string;
+  name: string;
   fee: number;
 }
 
-export const NO_HOME_SERVICE: HomeService = { offered: false, fee: 0 };
+export interface HomeService {
+  offered: boolean;
+  /** Frais de déplacement en FCFA quand le coiffeur n'a pas défini de communes */
+  fee: number;
+  /** Communes desservies ; vide = partout, aux frais ci-dessus */
+  zones: HomeZone[];
+}
+
+export const NO_HOME_SERVICE: HomeService = { offered: false, fee: 0, zones: [] };
 
 /** Réglage « domicile » renvoyé par GET /hairdressers/:id/services */
 export const parseHomeService = (raw: any): HomeService =>
-  raw?.offered ? { offered: true, fee: Number(raw.fee) || 0 } : NO_HOME_SERVICE;
+  raw?.offered
+    ? {
+        offered: true,
+        fee: Number(raw.fee) || 0,
+        zones: Array.isArray(raw.zones)
+          ? raw.zones.map((z: any) => ({ id: String(z.id), name: String(z.name), fee: Number(z.fee) || 0 }))
+          : [],
+      }
+    : NO_HOME_SERVICE;
+
+/** Frais de déplacement : ceux de la commune choisie, ou les frais uniques ; null si la commune manque */
+export const travelFeeOf = (home: HomeService, zoneId: string | null): number | null => {
+  if (home.zones.length === 0) return home.fee;
+  const zone = home.zones.find((z) => z.id === zoneId);
+  return zone ? zone.fee : null;
+};
 
 export const formatFcfa = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} FCFA`;
 
@@ -30,10 +53,10 @@ const formatPlace = (p: Location.LocationGeocodedAddress) =>
     .join(', ');
 
 /** Position de l'adresse à domicile : GPS si utilisé, sinon géocodage de l'adresse saisie */
-export const resolveHomeCoords = async (address: string, coords: Coords | null): Promise<Coords | null> => {
+export const resolveHomeCoords = async (address: string, coords: Coords | null, area?: string): Promise<Coords | null> => {
   if (coords) return coords;
   try {
-    const [hit] = await Location.geocodeAsync(`${address}, Côte d'Ivoire`);
+    const [hit] = await Location.geocodeAsync([address, area, "Côte d'Ivoire"].filter(Boolean).join(', '));
     return hit ? { latitude: hit.latitude, longitude: hit.longitude } : null;
   } catch {
     return null;
@@ -48,11 +71,15 @@ interface Props {
   address: string;
   coords: Coords | null;
   onAddressChange: (address: string, coords: Coords | null) => void;
+  /** Commune choisie parmi celles du coiffeur */
+  zoneId: string | null;
+  onZoneChange: (zoneId: string) => void;
 }
 
 export default function ServiceLocationPicker({
-  value, onChange, homeService, hairdresserName, address, coords, onAddressChange,
+  value, onChange, homeService, hairdresserName, address, coords, onAddressChange, zoneId, onZoneChange,
 }: Props) {
+  const fee = travelFeeOf(homeService, zoneId);
   const [locating, setLocating] = useState(false);
 
   const chooseHome = () => {
@@ -98,6 +125,24 @@ export default function ServiceLocationPicker({
 
       {value === 'home' && (
         <View style={{ marginTop: 16 }}>
+          {homeService.zones.length > 0 && (
+            <>
+              <Text style={styles.label}>Votre commune</Text>
+              <View style={styles.zones}>
+                {homeService.zones.map((z) => (
+                  <Chip
+                    key={z.id}
+                    label={`${z.name} · ${z.fee > 0 ? formatFcfa(z.fee) : 'offert'}`}
+                    active={zoneId === z.id}
+                    onPress={() => onZoneChange(z.id)}
+                  />
+                ))}
+              </View>
+              <Text style={[type.caption, { marginTop: 8, marginBottom: 14 }]}>
+                Votre commune n’est pas dans la liste ? Ce coiffeur ne s’y déplace pas encore.
+              </Text>
+            </>
+          )}
           <TextField
             label="Adresse où le coiffeur doit venir"
             icon="location-outline"
@@ -114,9 +159,11 @@ export default function ServiceLocationPicker({
             onPress={useMyPosition}
             style={{ alignSelf: 'flex-start', marginTop: 10 }}
           />
-          <Text style={[type.caption, { marginTop: 8 }]}>
-            {homeService.fee > 0 ? `Frais de déplacement : ${formatFcfa(homeService.fee)}.` : 'Déplacement offert par ce coiffeur.'}
-          </Text>
+          {fee !== null && (
+            <Text style={[type.caption, { marginTop: 8 }]}>
+              {fee > 0 ? `Frais de déplacement : ${formatFcfa(fee)}.` : 'Déplacement offert par ce coiffeur.'}
+            </Text>
+          )}
         </View>
       )}
     </View>
@@ -125,4 +172,6 @@ export default function ServiceLocationPicker({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
+  label: { ...type.label, marginBottom: 10 },
+  zones: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
