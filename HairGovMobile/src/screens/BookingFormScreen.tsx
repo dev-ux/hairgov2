@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL, STORAGE_KEYS } from '../config/constants';
 import SlotPicker, { slotLabel } from '../components/SlotPicker';
+import { BookingWhen, getBookingWhen, getClientPlace } from '../services/clientPlace';
 import ServiceLocationPicker, {
   Coords, HomeService, NO_HOME_SERVICE, ServiceType, parseHomeService, resolveHomeCoords, travelFeeOf, formatFcfa,
 } from '../components/ServiceLocationPicker';
@@ -57,6 +58,24 @@ const BookingFormScreen = ({ navigation }: any) => {
   const [zoneId, setZoneId] = useState<string | null>(null);
   const zone = homeService.zones.find((z) => z.id === zoneId) ?? null;
   const travelFee = travelFeeOf(homeService, zoneId) ?? 0;
+
+  // Adresse et moment choisis sur l'accueil : pré-remplissent l'adresse à domicile et le créneau
+  const [when, setWhen] = useState<BookingWhen>('later');
+  const [preferredCity, setPreferredCity] = useState<string | null>(null);
+  useEffect(() => {
+    getBookingWhen().then(setWhen);
+    getClientPlace().then((p) => {
+      if (!p) return;
+      if (p.source !== 'commune') {
+        setHomeAddress((a) => a || p.label);
+        setHomeCoords((c) => c ?? { latitude: p.latitude, longitude: p.longitude });
+      }
+      if (p.cityId) setPreferredCity(p.cityId);
+    });
+  }, []);
+  useEffect(() => {
+    if (preferredCity && !zoneId && homeService.zones.some((z) => z.id === preferredCity)) setZoneId(preferredCity);
+  }, [preferredCity, zoneId, homeService]);
   const [homeAddress, setHomeAddress] = useState('');
   const [homeCoords, setHomeCoords] = useState<Coords | null>(null);
   
@@ -341,6 +360,7 @@ const BookingFormScreen = ({ navigation }: any) => {
             hairstyleId={selectedHairstyle.id}
             value={slot}
             onChange={setSlot}
+            autoPickEarliest={when === 'now'}
           />
         ) : (
           <Text style={type.secondary}>

@@ -1,12 +1,14 @@
 // Choix d'un créneau libre : bande de jours + horaires disponibles calculés par le serveur
 // (horaires d'ouverture, durée de la prestation, rendez-vous déjà pris).
-import { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, type ScrollViewInstance } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { API_URL } from '../config/constants';
 import { ui, radius, type } from '../theme/ui';
 
 const DAYS_AHEAD = 21;
+const AUTO_SEARCH_DAYS = 14; // « Dès que possible » : jours parcourus pour trouver un créneau
+const DAY_WIDTH = 70; // largeur d'un jour + espacement
 
 type Slot = { start: string; available: boolean };
 type DayResponse = { closed: boolean; open?: string; close?: string; slots: Slot[] };
@@ -28,11 +30,14 @@ export default function SlotPicker({
   hairstyleId,
   value,
   onChange,
+  autoPickEarliest = false,
 }: {
   hairdresserId: string;
   hairstyleId: string;
   value: string | null;
   onChange: (iso: string | null) => void;
+  /** Sélectionne le premier créneau libre (le client a choisi « Dès que possible ») */
+  autoPickEarliest?: boolean;
 }) {
   const days = useMemo(() => {
     const today = new Date();
@@ -52,9 +57,23 @@ export default function SlotPicker({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [autoPicked, setAutoPicked] = useState(false);
+  const autoSearch = useRef(autoPickEarliest);
+  const stripRef = useRef<ScrollViewInstance>(null);
 
-  // Nouvelle prestation : on repart du premier jour
-  useEffect(() => { setDate(days[0].key); }, [hairstyleId, days]);
+  // Nouvelle prestation : on repart du premier jour (et on recherche à nouveau le premier créneau)
+  useEffect(() => {
+    setDate(days[0].key);
+    autoSearch.current = autoPickEarliest;
+    setAutoPicked(false);
+  }, [hairstyleId, days, autoPickEarliest]);
+
+  const chooseDay = (key: string) => {
+    autoSearch.current = false;
+    setAutoPicked(false);
+    setDate(key);
+    onChange(null);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -73,16 +92,34 @@ export default function SlotPicker({
 
   const available = (data?.slots ?? []).filter((s) => s.available);
 
+  // « Dès que possible » : premier créneau libre, en passant aux jours suivants si besoin
+  useEffect(() => {
+    if (!autoSearch.current || loading || error || !data || value) return;
+    if (available.length > 0) {
+      autoSearch.current = false;
+      setAutoPicked(true);
+      onChange(available[0].start);
+      return;
+    }
+    const index = days.findIndex((d) => d.key === date);
+    if (index >= 0 && index < AUTO_SEARCH_DAYS - 1) {
+      setDate(days[index + 1].key);
+      stripRef.current?.scrollTo({ x: Math.max(0, (index + 1) * DAY_WIDTH - DAY_WIDTH), animated: true });
+    } else {
+      autoSearch.current = false;
+    }
+  }, [data, loading, error, value, available, days, date, onChange]);
+
   return (
     <View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.days}>
+      <ScrollView ref={stripRef} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.days}>
         {days.map((d) => {
           const active = d.key === date;
           return (
             <TouchableOpacity
               key={d.key}
               style={[styles.day, active && styles.dayActive]}
-              onPress={() => { setDate(d.key); onChange(null); }}
+              onPress={() => chooseDay(d.key)}
               activeOpacity={0.85}
             >
               <Text style={[styles.dayWeek, active && styles.dayTextActive]}>{d.weekday}</Text>
@@ -93,6 +130,9 @@ export default function SlotPicker({
         })}
       </ScrollView>
 
+      {autoPicked && value ? (
+        <Text style={[type.caption, { marginTop: 10 }]}>Premier créneau libre sélectionné. Vous pouvez en choisir un autre.</Text>
+      ) : null}
       <View style={styles.slotsArea}>
         {loading ? (
           <ActivityIndicator color={ui.primary} style={{ marginVertical: 24 }} />
@@ -119,7 +159,7 @@ export default function SlotPicker({
                 <TouchableOpacity
                   key={s.start}
                   style={[styles.slot, active && styles.slotActive]}
-                  onPress={() => onChange(active ? null : s.start)}
+                  onPress={() => { setAutoPicked(false); onChange(active ? null : s.start); }}
                   activeOpacity={0.85}
                 >
                   <Text style={[styles.slotText, active && styles.slotTextActive]}>{timeLabel(s.start)}</Text>

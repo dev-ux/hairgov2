@@ -17,6 +17,7 @@ import ServiceLocationPicker, {
   Coords, HomeService, NO_HOME_SERVICE, parseHomeService, resolveHomeCoords, travelFeeOf,
 } from '../components/ServiceLocationPicker';
 import SlotPicker, { slotLabel } from '../components/SlotPicker';
+import { BookingWhen, getBookingWhen, getClientPlace } from '../services/clientPlace';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { API_URL } from '../config/constants';
@@ -57,6 +58,24 @@ export default function HairdresserBookingScreen() {
   const [zoneId, setZoneId] = useState<string | null>(null);
   const zone = homeService.zones.find((z) => z.id === zoneId) ?? null;
   const travelFee = travelFeeOf(homeService, zoneId) ?? 0;
+
+  // Adresse et moment choisis sur l'accueil : pré-remplissent l'adresse à domicile et le créneau
+  const [when, setWhen] = useState<BookingWhen>('later');
+  const [preferredCity, setPreferredCity] = useState<string | null>(null);
+  useEffect(() => {
+    getBookingWhen().then(setWhen);
+    getClientPlace().then((p) => {
+      if (!p) return;
+      if (p.source !== 'commune') {
+        setAddress((a) => a || p.label);
+        setCoords((c) => c ?? { latitude: p.latitude, longitude: p.longitude });
+      }
+      if (p.cityId) setPreferredCity(p.cityId);
+    });
+  }, []);
+  useEffect(() => {
+    if (preferredCity && !zoneId && homeService.zones.some((z) => z.id === preferredCity)) setZoneId(preferredCity);
+  }, [preferredCity, zoneId, homeService]);
   const [slot, setSlot] = useState<string | null>(null);
   const [slotsVersion, setSlotsVersion] = useState(0); // force le rechargement des créneaux
   const [submitting, setSubmitting] = useState(false);
@@ -288,6 +307,7 @@ export default function HairdresserBookingScreen() {
             hairstyleId={selectedHairstyle.id}
             value={slot}
             onChange={setSlot}
+            autoPickEarliest={when === 'now'}
           />
         ) : (
           <Text style={type.secondary}>Choisissez d’abord une prestation pour voir les créneaux disponibles.</Text>

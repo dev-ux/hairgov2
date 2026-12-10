@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, ActivityIndicator,
-  Dimensions, Linking, StatusBar, LayoutAnimation, Platform, UIManager, TextInput,
+  Dimensions, Linking, StatusBar, LayoutAnimation, Platform, UIManager, TextInput, Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
+import AddressSheet from '../components/AddressSheet';
+import {
+  ClientPlace, BookingWhen, getClientPlace, setClientPlace, getBookingWhen, setBookingWhen,
+} from '../services/clientPlace';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -94,7 +98,11 @@ export default function ClientHomeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [locationGranted, setLocationGranted] = useState<boolean | null>(null);
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
-  const [address, setAddress] = useState<string | null>(null);
+  const [address, setAddress] = useState<string | null>(null); // adresse issue du GPS
+  const [locating, setLocating] = useState(false);
+  const [place, setPlace] = useState<ClientPlace | null>(null); // adresse choisie dans la feuille « Adresse »
+  const [when, setWhen] = useState<BookingWhen>('later');
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [hairdressers, setHairdressers] = useState<Hairdresser[] | null>(null);
@@ -105,18 +113,54 @@ export default function ClientHomeScreen() {
       .catch(() => setUserType('client'));
   }, []);
 
-  const locate = useCallback(async () => {
+  useEffect(() => {
+    getClientPlace().then((p) => { if (p && p.source !== 'gps') setPlace(p); });
+    getBookingWhen().then(setWhen);
+  }, []);
+
+  /** Position GPS et adresse lisible ; null si la position est indisponible */
+  const locate = useCallback(async (): Promise<ClientPlace | null> => {
+    setLocating(true);
     try {
       const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const c = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
       setCoords(c);
-      const [place] = await Location.reverseGeocodeAsync(c);
-      if (place) {
-        const street = [place.streetNumber, place.street].filter(Boolean).join(' ');
-        setAddress([street || place.name, place.district || place.city].filter(Boolean).join(', '));
-      }
-    } catch { /* position indisponible */ }
+      const [found] = await Location.reverseGeocodeAsync(c).catch(() => []);
+      const street = found ? [found.streetNumber, found.street].filter(Boolean).join(' ') : '';
+      const label = found ? [street || found.name, found.district || found.city].filter(Boolean).join(', ') : '';
+      setAddress(label || 'Ma position');
+      return { label: label || 'Ma position', ...c, source: 'gps' };
+    } catch {
+      setAddress(null);
+      return null;
+    } finally {
+      setLocating(false);
+    }
   }, []);
+
+  // Depuis la feuille « Adresse » : autorisation si besoin, puis position actuelle
+  const locateFromSheet = async (): Promise<ClientPlace | null> => {
+    const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
+    if (status !== 'granted') {
+      setLocationGranted(false);
+      if (!canAskAgain) Linking.openSettings();
+      return null;
+    }
+    setLocationGranted(true);
+    const found = await locate();
+    if (!found) Alert.alert('Position indisponible', 'Impossible d’obtenir votre position. Recherchez votre adresse ou votre commune.');
+    return found;
+  };
+
+  const choosePlace = (p: ClientPlace) => {
+    setPlace(p.source === 'gps' ? null : p);
+    setClientPlace(p);
+  };
+
+  const chooseWhen = (w: BookingWhen) => {
+    setWhen(w);
+    setBookingWhen(w);
+  };
 
   useEffect(() => {
     Location.getForegroundPermissionsAsync().then(({ status }) => {
@@ -171,11 +215,17 @@ export default function ClientHomeScreen() {
   // Les administrateurs gardent l'ancien accueil (gestion des coiffures)
   if (userType === 'admin') return <HomeScreen />;
 
+  // Point de référence : adresse choisie, sinon position GPS
+  const origin = place ? { latitude: place.latitude, longitude: place.longitude } : coords;
+  const headerAddress = place?.label
+    ?? address
+    ?? (locating ? 'Recherche de votre position…' : locationGranted ? 'Position non disponible' : 'Abidjan, Côte d’Ivoire');
+
   const nearby = salons
     .map((s) => {
       const lat = parseFloat(String(s.latitude));
       const lng = parseFloat(String(s.longitude));
-      return coords && !isNaN(lat) && !isNaN(lng) ? { ...s, distance: distanceKm(coords, lat, lng) } : s;
+      return origin && !isNaN(lat) && !isNaN(lng) ? { ...s, distance: distanceKm(origin, lat, lng) } : s;
     })
     .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))
     .slice(0, 6);
@@ -216,12 +266,10 @@ export default function ClientHomeScreen() {
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 32 }}>
         {/* Adresse + recherche */}
         <View style={styles.header}>
-          <Text style={styles.headerLabel}>Rendez-vous près de</Text>
-          <TouchableOpacity style={styles.addressRow} onPress={() => navigation.navigate('Map')}>
+          <Text style={styles.headerLabel}>{when === 'now' ? 'Dès que possible, près de' : 'Rendez-vous près de'}</Text>
+          <TouchableOpacity style={styles.addressRow} onPress={() => setSheetOpen(true)} accessibilityLabel="Changer d’adresse">
             <Ionicons name="location-outline" size={22} color={ui.ink} />
-            <Text style={styles.address} numberOfLines={1}>
-              {address || (locationGranted ? 'Recherche de votre position…' : 'Abidjan, Côte d’Ivoire')}
-            </Text>
+            <Text style={styles.address} numberOfLines={1}>{headerAddress}</Text>
             <Ionicons name="chevron-down" size={20} color={ui.ink} />
           </TouchableOpacity>
 
@@ -392,6 +440,20 @@ export default function ClientHomeScreen() {
         </View>
         </>)}
       </ScrollView>
+
+      <AddressSheet
+        visible={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        gpsLabel={address}
+        locationGranted={locationGranted}
+        locating={locating}
+        onUseGps={locateFromSheet}
+        selected={place ?? (address && coords ? { label: address, ...coords, source: 'gps' } : null)}
+        onSelect={choosePlace}
+        when={when}
+        onWhenChange={chooseWhen}
+        onOpenMap={() => navigation.navigate('Map')}
+      />
     </View>
   );
 }
