@@ -1,6 +1,47 @@
 const db = require('../models');
 const { Op } = require('sequelize');
 const { validationResult } = require('express-validator');
+const uploadService = require('../services/upload.service');
+
+// Champs qu'un coiffeur peut renseigner sur son salon
+const SALON_FIELDS = ['name', 'address', 'latitude', 'longitude', 'description', 'phone', 'email', 'business_hours', 'photos'];
+
+// business_hours arrive en JSON (chaîne) depuis un formulaire multipart
+const parseHours = (value) => {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  if (typeof value === 'object') return value;
+  try { return JSON.parse(value); } catch { return null; }
+};
+
+const toList = (value) => {
+  if (value === undefined || value === null || value === '') return [];
+  if (Array.isArray(value)) return value;
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [value];
+  } catch {
+    return [value];
+  }
+};
+
+// Enregistre les photos envoyées (multipart) et renvoie leurs URL
+const storeUploadedPhotos = async (req) => {
+  const files = (req.files && req.files.photos) || [];
+  const urls = [];
+  for (const file of files) {
+    const uploaded = await uploadService.uploadFile(file, 'salons');
+    urls.push(uploaded.url);
+  }
+  return urls;
+};
+
+// Coiffeur du compte connecté, s'il n'est pas refusé (une demande en attente peut préparer son salon)
+const findOwnHairdresser = (userId, transaction) =>
+  db.Hairdresser.findOne({
+    where: { user_id: userId, registration_status: { [Op.ne]: 'rejected' } },
+    transaction
+  });
 
 // Récupérer les modèles
 const Notification = db.notification;
@@ -119,18 +160,19 @@ exports.createSalon = async (req, res) => {
       description, 
       phone, 
       email, 
-      business_hours,
-      photos = []
+      business_hours
     } = req.body;
 
-    // Vérifier si le coiffeur existe et est approuvé
-    const hairdresser = await db.Hairdresser.findOne({
-      where: { 
-        user_id: req.user.id,  // Chercher par user_id au lieu de l'ID direct
-        registration_status: 'approved'
-      },
-      transaction
-    });
+    if (!name || !address || latitude === undefined || longitude === undefined) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Le nom, l’adresse et la position du salon sont obligatoires.' }
+      });
+    }
+
+    // Vérifier que le compte est bien un coiffeur (non refusé)
+    const hairdresser = await findOwnHairdresser(req.user.id, transaction);
 
     if (!hairdresser) {
       await transaction.rollback();
@@ -138,10 +180,22 @@ exports.createSalon = async (req, res) => {
         success: false,
         error: {
           code: 'UNAUTHORIZED',
-          message: 'Coiffeur non trouvé ou non approuvé. Assurez-vous que le hairdresser_id est valide et que le compte est approuvé.'
+          message: 'Seul un coiffeur peut créer un salon.'
         }
       });
     }
+
+    const existingSalon = await db.Salon.findOne({ where: { hairdresser_id: hairdresser.id }, transaction });
+    if (existingSalon) {
+      await transaction.rollback();
+      return res.status(409).json({
+        success: false,
+        error: { code: 'SALON_EXISTS', message: 'Vous avez déjà un salon enregistré.' }
+      });
+    }
+
+    const photos = [...toList(req.body.photoUrls), ...toList(req.body.photos), ...(await storeUploadedPhotos(req))]
+      .filter((p) => typeof p === 'string' && /^https?:\/\//.test(p));
     
     const hairdresserId = hairdresser.id;  // Utiliser l'ID du hairdresser trouvé
 
@@ -172,7 +226,7 @@ exports.createSalon = async (req, res) => {
       description,
       phone,
       email,
-      business_hours,
+      business_hours: parseHours(business_hours),
       photos,
       is_validated: false // Nécessite une validation par l'admin
     }, { transaction });
@@ -189,8 +243,7 @@ exports.createSalon = async (req, res) => {
           is_active: true,
           id: { [Op.ne]: req.user.id }
         },
-        raw: true,
-        transaction
+        raw: true
       });
 
       console.log(`Nombre d'utilisateurs trouvés: ${users.length}`);
@@ -224,11 +277,9 @@ exports.createSalon = async (req, res) => {
           }
           
           try {
-            const createdNotifications = await notificationModel.bulkCreate(notifications, { 
-              transaction,
-              returning: true
-            });
-            console.log('Notifications créées avec succès:', createdNotifications);
+            // Hors transaction : un échec des notifications ne doit pas annuler la création du salon
+            await notificationModel.bulkCreate(notifications);
+            console.log(`${notifications.length} notifications créées`);
           } catch (bulkCreateError) {
             console.error('Erreur lors du bulkCreate:', bulkCreateError);
             throw bulkCreateError;
@@ -250,16 +301,7 @@ exports.createSalon = async (req, res) => {
         notificationModel: db.notifications ? 'Existe' : 'Non défini',
         notificationModelKeys: db.notifications ? Object.keys(db.notifications) : []
       });
-      // Annuler la transaction en cas d'erreur
-      await transaction.rollback();
-      return res.status(500).json({
-        success: false,
-        error: {
-          code: 'NOTIFICATION_ERROR',
-          message: 'Erreur lors de la création des notifications',
-          details: notificationError.message
-        }
-      });
+      // Les notifications sont secondaires : on poursuit la création du salon
     }
 
     // Mettre à jour le statut has_salon du coiffeur
@@ -396,7 +438,18 @@ exports.updateSalon = async (req, res) => {
   
   try {
     const { id } = req.params;
-    const updateData = { ...req.body };
+    // Un coiffeur ne modifie que les champs de présentation (jamais is_validated ni hairdresser_id)
+    const isAdminUser = req.user.user_type === 'admin';
+    const updateData = {};
+    for (const [key, value] of Object.entries(req.body || {})) {
+      if (isAdminUser || SALON_FIELDS.includes(key)) updateData[key] = value;
+    }
+    if (updateData.business_hours !== undefined) updateData.business_hours = parseHours(updateData.business_hours);
+    const uploadedPhotos = await storeUploadedPhotos(req);
+    if (updateData.photos !== undefined || uploadedPhotos.length) {
+      updateData.photos = [...toList(updateData.photos), ...uploadedPhotos]
+        .filter((p) => typeof p === 'string' && /^https?:\/\//.test(p));
+    }
 
     let salon;
     
@@ -417,13 +470,7 @@ exports.updateSalon = async (req, res) => {
       });
     } else {
       // Pour les coiffeurs, vérifier si le coiffeur existe et est approuvé
-      const hairdresser = await db.Hairdresser.findOne({
-        where: { 
-          user_id: req.user.id,
-          registration_status: 'approved'
-        },
-        transaction
-      });
+      const hairdresser = await findOwnHairdresser(req.user.id, transaction);
 
       if (!hairdresser) {
         await transaction.rollback();

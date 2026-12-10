@@ -26,8 +26,10 @@ export const createInstance = async (url: string, options: RequestInit = {}) => 
       throw new Error('Le serveur démarre, veuillez réessayer dans quelques secondes');
     }
     const error = await response.json().catch(() => ({}));
-    throw new Error(
-      error?.error?.message || error?.message || 'Une erreur est survenue'
+    // Le statut HTTP est conservé pour que les écrans distinguent un 404 d'une vraie erreur
+    throw Object.assign(
+      new Error(error?.error?.message || error?.message || 'Une erreur est survenue'),
+      { status: response.status, response: { status: response.status, data: error } }
     );
   }
 

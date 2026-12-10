@@ -572,6 +572,35 @@ const Salon = sequelize.define('Salon', {
       this.setDataValue('photos', JSON.stringify(value || []));
     }
   },
+  description: {
+    type: DataTypes.TEXT,
+    allowNull: true
+  },
+  phone: {
+    type: DataTypes.STRING(30),
+    allowNull: true
+  },
+  email: {
+    type: DataTypes.STRING(255),
+    allowNull: true
+  },
+  // Horaires d'ouverture : { mon: { open: '09:00', close: '19:00' } | null, ... }
+  business_hours: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    get() {
+      const value = this.getDataValue('business_hours');
+      if (!value) return null;
+      try { return JSON.parse(value); } catch { return null; }
+    },
+    set(value) {
+      if (value === undefined || value === null || value === '') {
+        this.setDataValue('business_hours', null);
+        return;
+      }
+      this.setDataValue('business_hours', typeof value === 'string' ? value : JSON.stringify(value));
+    }
+  },
   is_validated: {
     type: DataTypes.BOOLEAN,
     defaultValue: false

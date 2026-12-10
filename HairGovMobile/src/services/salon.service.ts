@@ -1,4 +1,7 @@
 import api from '../api';
+import { API_URL } from '../config/constants';
+import { sendMultipart, imagePart, apiErrorMessage } from './upload';
+import type { BusinessHours } from '../components/OpeningHoursEditor';
 
 export interface Salon {
   id: string;
@@ -8,6 +11,10 @@ export interface Salon {
   latitude: number;
   longitude: number;
   photos: string[];
+  description?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  business_hours?: BusinessHours | string | null;
   is_validated: boolean;
   created_at: string;
   updated_at: string;
@@ -27,81 +34,35 @@ export interface CreateSalonData {
   description?: string;
   phone?: string;
   email?: string;
-  business_hours?: string;
+  business_hours?: BusinessHours | null;
   photos?: string[];
 }
 
 // Créer un nouveau salon avec photos
 export const createSalonWithPhotos = async (salonData: CreateSalonData): Promise<SalonResponse> => {
-  try {
-    console.log('Creating salon with data:', salonData);
-    
-    // Créer FormData pour gérer les fichiers
-    const formData = new FormData();
-    
-    // Ajouter les champs texte
-    formData.append('name', salonData.name);
-    formData.append('address', salonData.address);
-    formData.append('latitude', salonData.latitude.toString());
-    formData.append('longitude', salonData.longitude.toString());
-    
-    if (salonData.description) {
-      formData.append('description', salonData.description);
+  const formData = new FormData();
+  formData.append('name', salonData.name);
+  formData.append('address', salonData.address);
+  formData.append('latitude', String(salonData.latitude));
+  formData.append('longitude', String(salonData.longitude));
+  if (salonData.description) formData.append('description', salonData.description);
+  if (salonData.phone) formData.append('phone', salonData.phone);
+  if (salonData.email) formData.append('email', salonData.email);
+  if (salonData.business_hours) formData.append('business_hours', JSON.stringify(salonData.business_hours));
+
+  (salonData.photos || []).forEach((uri, index) => {
+    if (/^(file|ph|assets-library):/.test(uri)) {
+      formData.append('photos', imagePart(uri, `photo-${index}.jpg`));
+    } else {
+      formData.append('photoUrls', uri);
     }
-    if (salonData.phone) {
-      formData.append('phone', salonData.phone);
-    }
-    if (salonData.email) {
-      formData.append('email', salonData.email);
-    }
-    if (salonData.business_hours) {
-      formData.append('business_hours', salonData.business_hours);
-    }
-    
-    // Ajouter les photos si elles existent
-    if (salonData.photos && salonData.photos.length > 0) {
-      salonData.photos.forEach((photoUri, index) => {
-        if (photoUri.startsWith('file://')) {
-          // C'est une URI locale, créer un fichier blob
-          const localUri = photoUri;
-          const filename = localUri.split('/').pop() || `photo-${index}.jpg`;
-          const match = /\.(\w+)$/.exec(filename);
-          const type = match ? `image/${match[1]}` : 'image/jpeg';
-          
-          formData.append('photos', {
-            uri: localUri,
-            name: filename,
-            type,
-          } as any);
-        } else {
-          // C'est une URL distante, l'ajouter comme texte
-          formData.append('photoUrls', photoUri);
-        }
-      });
-    }
-    
-    // Utiliser une requête personnalisée pour FormData
-    const response = await fetch('https://hairgov2.onrender.com/api/v1/salons', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'multipart/form-data',
-        'Authorization': `Bearer ${localStorage.getItem('userToken') || ''}`,
-      },
-      body: formData,
-    });
-    
-    const responseData = await response.json();
-    console.log('Salon creation response:', responseData);
-    
-    if (!response.ok) {
-      throw new Error(responseData.message || 'Erreur lors de la création du salon');
-    }
-    
-    return responseData;
-  } catch (error) {
-    console.error('Error creating salon:', error);
-    throw error;
+  });
+
+  const res = await sendMultipart<SalonResponse>(`${API_URL}/salons`, formData, 'POST');
+  if (!res.ok || !res.data?.success) {
+    throw new Error(apiErrorMessage(res, 'Impossible de créer le salon.'));
   }
+  return res.data;
 };
 
 // Créer un nouveau salon (version simple sans photos)
@@ -130,15 +91,29 @@ export const getMySalon = async (): Promise<SalonResponse> => {
   }
 };
 
-// Mettre à jour les informations du salon
+// Mettre à jour les informations du salon (multipart si de nouvelles photos locales sont jointes)
 export const updateSalon = async (salonId: string, salonData: Partial<CreateSalonData>): Promise<SalonResponse> => {
-  try {
-    const response = await api.put<SalonResponse>(`/salons/${salonId}`, salonData);
-    return response.data;
-  } catch (error) {
-    console.error('Error updating salon:', error);
-    throw error;
+  const isLocal = (uri: string) => /^(file|ph|assets-library):/.test(uri);
+  const photos = salonData.photos;
+
+  if (photos && photos.some(isLocal)) {
+    const formData = new FormData();
+    Object.entries(salonData).forEach(([key, value]) => {
+      if (key === 'photos' || value === undefined || value === null) return;
+      formData.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+    });
+    photos.forEach((uri, index) => {
+      formData.append('photos', isLocal(uri) ? imagePart(uri, `photo-${index}.jpg`) : uri);
+    });
+    const res = await sendMultipart<SalonResponse>(`${API_URL}/salons/${salonId}`, formData, 'PUT');
+    if (!res.ok || !res.data?.success) {
+      throw new Error(apiErrorMessage(res, 'Impossible d’enregistrer le salon.'));
+    }
+    return res.data;
   }
+
+  const response = await api.put<SalonResponse>(`/salons/${salonId}`, salonData);
+  return response.data;
 };
 
 // Supprimer un salon

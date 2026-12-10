@@ -18,6 +18,7 @@ import { GuestPrompt, useIsGuest } from '../components/GuestPrompt';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
+import { sendMultipart, imagePart, apiErrorMessage } from '../services/upload';
 import { useAuth } from '../contexts/AuthContext';
 import { API_URL } from '../config/constants';
 import { ui, type } from '../theme/ui';
@@ -117,37 +118,28 @@ const ProfileScreen = () => {
     }
     try {
       setSaving(true);
-      const token = await AsyncStorage.getItem('userToken');
-
       const formData = new FormData();
       formData.append('full_name', editName.trim());
       if (editEmail.trim()) formData.append('email', editEmail.trim());
       if (editPhone.trim()) formData.append('phone', editPhone.trim());
 
       if (editPhoto) {
-        const fileName = editPhoto.split('/').pop() || 'photo.jpg';
-        const fileType = fileName.endsWith('.png') ? 'image/png' : 'image/jpeg';
-        formData.append('profile_photo', { uri: editPhoto, name: fileName, type: fileType } as any);
+        formData.append('profile_photo', imagePart(editPhoto, 'profile_photo.jpg'));
       }
 
-      const response = await fetch(`${API_URL}/auth/update-profile`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
+      const res = await sendMultipart(`${API_URL}/auth/update-profile`, formData, 'PUT');
+      const data = res.data;
 
-      const data = await response.json();
-
-      if (data.success) {
+      if (res.ok && data.success) {
         updateUser(data.data?.user ?? data.data ?? { full_name: editName, email: editEmail, phone: editPhone });
         setPhotoVersion(v => v + 1);
         setEditModal(false);
         Alert.alert('Profil mis à jour', 'Vos informations ont bien été enregistrées.');
       } else {
-        Alert.alert('Enregistrement impossible', data?.error?.message || data.message || 'Réessayez plus tard.');
+        Alert.alert('Enregistrement impossible', apiErrorMessage(res, 'Réessayez plus tard.'));
       }
-    } catch {
-      Alert.alert('Enregistrement impossible', 'Vérifiez votre connexion et réessayez.');
+    } catch (e: any) {
+      Alert.alert('Enregistrement impossible', e?.message || 'Vérifiez votre connexion et réessayez.');
     } finally {
       setSaving(false);
     }

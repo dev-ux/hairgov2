@@ -20,6 +20,7 @@ import { useAuth } from '../contexts/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { API_URL } from '../config/constants';
+import { sendMultipart, imagePart, apiErrorMessage } from '../services/upload';
 import { ui, type } from '../theme/ui';
 import { Screen, ScreenHeader, Button, TextField, ListGroup, ListRow, Badge } from '../components/kit';
 
@@ -119,29 +120,19 @@ const UserProfileScreen = () => {
       setLoading(true);
 
       const formData = new FormData();
-      formData.append('profile_photo', {
-        uri: imageUri,
-        type: 'image/jpeg',
-        name: 'profile_photo.jpg',
-      } as any);
+      formData.append('profile_photo', imagePart(imageUri, 'profile_photo.jpg'));
 
-      const token = await AsyncStorage.getItem('userToken');
-      const response = await fetch(`${API_URL}/auth/update-profile`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
+      const res = await sendMultipart(`${API_URL}/auth/update-profile`, formData, 'PUT');
+      const data = res.data;
 
-      const data = await response.json();
-
-      if (data.success) {
+      if (res.ok && data.success) {
         const updatedUser = data.data?.user ?? data.data ?? {};
         const serverPhotoUrl = updatedUser.profile_photo ?? imageUri;
         setProfileImage(serverPhotoUrl);
         updateUser(updatedUser);
         Alert.alert('Photo mise à jour', 'Votre photo de profil a bien été enregistrée.');
       } else {
-        Alert.alert('Enregistrement impossible', data?.error?.message || data.message || 'Réessayez plus tard.');
+        Alert.alert('Enregistrement impossible', apiErrorMessage(res, 'Réessayez plus tard.'));
       }
     } catch (error) {
       console.error('Erreur upload photo:', error);
@@ -167,15 +158,10 @@ const UserProfileScreen = () => {
       form.append('full_name', editForm.full_name.trim());
       if (editForm.email.trim()) form.append('email', editForm.email.trim());
 
-      const token = await AsyncStorage.getItem('userToken');
-      const res = await fetch(`${API_URL}/auth/update-profile`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
-        body: form,
-      });
-      const data = await res.json().catch(() => ({}));
+      const res = await sendMultipart(`${API_URL}/auth/update-profile`, form, 'PUT');
+      const data = res.data;
       if (!res.ok || !data.success) {
-        throw new Error(data?.error?.message || data?.message || 'Enregistrement impossible');
+        throw new Error(apiErrorMessage(res, 'Enregistrement impossible'));
       }
       const updated = data.data?.user ?? data.data ?? {};
       updateUser({ full_name: updated.full_name, email: updated.email, profile_photo: updated.profile_photo });

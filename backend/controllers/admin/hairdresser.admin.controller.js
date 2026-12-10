@@ -15,6 +15,18 @@ const notifyHairdresserApproved = (user) => {
 };
 
 /**
+ * Informe le coiffeur par e-mail que sa demande d'inscription est refusée.
+ * Uniquement pour une demande en attente : la désactivation d'un coiffeur déjà validé n'est pas un refus.
+ */
+const notifyHairdresserRejected = (user, reason) => {
+  if (!user?.email || !emailService.isConfigured()) return;
+  emailService
+    .sendHairdresserRejected(user.email, user.full_name, reason)
+    .then(() => console.log(`E-mail de refus envoyé au coiffeur ${user.id}`))
+    .catch((err) => console.error(`Échec de l'e-mail de refus (coiffeur ${user.id}):`, err.message));
+};
+
+/**
  * Obtenir un coiffeur par son ID
  */
 exports.getHairdresserById = async (req, res) => {
@@ -149,6 +161,8 @@ exports.validateHairdresser = async (req, res) => {
 
     if (status === 'approved' && previousStatus !== 'approved') {
       notifyHairdresserApproved(hairdresser.user);
+    } else if (status === 'rejected' && previousStatus === 'pending') {
+      notifyHairdresserRejected(hairdresser.user, rejectionReason);
     }
     
     // Préparer la réponse
@@ -337,6 +351,8 @@ exports.toggleHairdresserStatus = async (req, res) => {
 
     if (newStatus === 'approved' && previousStatus !== 'approved') {
       notifyHairdresserApproved(hairdresser.user);
+    } else if (newStatus === 'rejected' && previousStatus === 'pending') {
+      notifyHairdresserRejected(hairdresser.user);
     }
 
     res.status(200).json({
@@ -415,6 +431,8 @@ exports.updateHairdresser = async (req, res) => {
 
     if (hairdresser.registration_status === 'approved' && previousStatus !== 'approved') {
       notifyHairdresserApproved(hairdresser.user);
+    } else if (hairdresser.registration_status === 'rejected' && previousStatus === 'pending') {
+      notifyHairdresserRejected(hairdresser.user, hairdresser.rejection_reason);
     }
 
     res.status(200).json({ success: true, data: hairdresser });

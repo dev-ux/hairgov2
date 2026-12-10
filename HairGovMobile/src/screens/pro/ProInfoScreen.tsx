@@ -9,6 +9,7 @@ import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { API_URL } from '../../config/constants';
+import { sendMultipart, imagePart, apiErrorMessage } from '../../services/upload';
 import { ui } from '../../theme/ui';
 import { useAuth } from '../../contexts/AuthContext';
 import { proService } from '../../services/pro.service';
@@ -72,21 +73,12 @@ export default function ProInfoScreen() {
       form.append('full_name', fullName.trim());
       if (email.trim()) form.append('email', email.trim());
       if (newPhoto) {
-        form.append('profile_photo', {
-          uri: newPhoto.uri,
-          type: newPhoto.mimeType ?? 'image/jpeg',
-          name: newPhoto.fileName ?? 'profile_photo.jpg',
-        } as any);
+        form.append('profile_photo', imagePart(newPhoto.uri, 'profile_photo.jpg', newPhoto.mimeType));
       }
-      const token = await AsyncStorage.getItem('userToken');
-      const res = await fetch(`${API_URL}/auth/update-profile`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
-        body: form,
-      });
-      const data = await res.json().catch(() => ({}));
+      const res = await sendMultipart(`${API_URL}/auth/update-profile`, form, 'PUT');
+      const data = res.data;
       if (!res.ok || !data.success) {
-        throw new Error(data?.error?.message || data?.message || 'Enregistrement impossible');
+        throw new Error(apiErrorMessage(res, 'Enregistrement impossible'));
       }
       const updated = data.data?.user ?? data.data ?? {};
       updateUser({ full_name: updated.full_name, email: updated.email, profile_photo: updated.profile_photo });

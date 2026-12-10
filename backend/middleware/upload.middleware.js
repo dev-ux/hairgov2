@@ -54,7 +54,7 @@ const salonPhotosStorage = multer.diskStorage({
 
 // Filtre des fichiers
 const fileFilter = (req, file, cb) => {
-  const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/heic', 'image/heif', 'image/webp'];
   
   if (allowedTypes.includes(file.mimetype)) {
     cb(null, true);
@@ -96,6 +96,11 @@ const profileUpload = multer(profileMulterConfig);
 const salonPhotosUpload = multer(salonPhotosMulterConfig);
 const uploadSingle = upload.single('photo'); // Pour un seul fichier
 const uploadProfilePhoto = profileUpload.single('profile_photo'); // Pour la photo de profil
+// Photos de salon en mémoire, enregistrées ensuite par upload.service (servies sous /uploads)
+const uploadSalonPhotos = profileUpload.fields([
+  { name: 'photos', maxCount: 10 },
+  { name: 'logo', maxCount: 1 }
+]);
 const uploadAny = upload.any(); // Pour les téléchargements génériques
 const uploadFields = salonPhotosUpload.fields([
   { name: 'photos', maxCount: 10 },
@@ -157,5 +162,6 @@ module.exports = {
   uploadSingle,
   uploadFields,
   uploadProfilePhoto,
+  uploadSalonPhotos,
   handleUploadErrors
 };

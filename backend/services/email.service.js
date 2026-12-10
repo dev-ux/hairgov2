@@ -200,4 +200,83 @@ const sendHairdresserApproved = (to, fullName) => {
   });
 };
 
-module.exports = { isConfigured, sendMail, sendVerificationCode, sendHairdresserApproved };
+/** E-mail envoyé au coiffeur lorsque sa demande d'inscription est refusée. */
+const sendHairdresserRejected = (to, fullName, reason) => {
+  const name = String(fullName || '').trim();
+  const motive = String(reason || '').trim();
+  const greeting = name ? `Bonjour ${escapeHtml(name)},` : 'Bonjour,';
+
+  return sendMail({
+    to,
+    subject: "Votre demande d'inscription professionnelle Scizz",
+    text: [
+      name ? `Bonjour ${name},` : 'Bonjour,',
+      '',
+      "Nous vous remercions de l'intérêt que vous portez à Scizz et du temps consacré à votre demande d'inscription en tant que professionnel.",
+      "Après examen attentif de votre dossier, nous ne sommes malheureusement pas en mesure de valider votre profil à ce stade.",
+      ...(motive ? ['', `Motif : ${motive}`] : []),
+      '',
+      `Si vous souhaitez obtenir davantage d'informations ou soumettre une nouvelle demande avec des éléments complémentaires, notre équipe reste à votre disposition à l'adresse ${SUPPORT_EMAIL}.`,
+      '',
+      "Nous vous remercions de votre compréhension.",
+      '',
+      'Cordialement,',
+      "L'équipe Scizz",
+    ].join('\n'),
+    html: layout({
+      preheader: "Suite à l'examen de votre demande d'inscription professionnelle.",
+      content:
+        heading("Votre demande d'inscription") +
+        paragraph(greeting) +
+        paragraph("Nous vous remercions de l'intérêt que vous portez à Scizz et du temps consacré à votre demande d'inscription en tant que professionnel.") +
+        paragraph("Après examen attentif de votre dossier, nous ne sommes malheureusement pas en mesure de valider votre profil à ce stade.") +
+        (motive
+          ? `<div style="margin:24px 0;padding:16px 20px;border-left:3px solid ${BRAND.primary};background:${BRAND.surface};border-radius:0 12px 12px 0;">
+               <p style="margin:0 0 6px;font-size:13px;font-weight:700;letter-spacing:0.3px;text-transform:uppercase;color:${BRAND.muted};">Motif</p>
+               <p style="margin:0;font-size:15px;line-height:23px;color:${BRAND.ink};">${escapeHtml(motive).replace(/\n/g, '<br>')}</p>
+             </div>`
+          : '') +
+        paragraph(`Si vous souhaitez obtenir davantage d'informations ou soumettre une nouvelle demande avec des éléments complémentaires, notre équipe reste à votre disposition à l'adresse <a href="mailto:${SUPPORT_EMAIL}" style="color:${BRAND.primary};text-decoration:none;">${SUPPORT_EMAIL}</a>.`) +
+        paragraph('Nous vous remercions de votre compréhension.') +
+        `<p style="margin:24px 0 0;font-size:16px;line-height:26px;color:${BRAND.ink};">Cordialement,<br><strong>L'équipe Scizz</strong></p>`,
+    }),
+  });
+};
+
+/** Code de réinitialisation du mot de passe. */
+const sendPasswordResetCode = (to, code, fullName) => {
+  const name = String(fullName || '').trim();
+  return sendMail({
+    to,
+    subject: `${code} est votre code de réinitialisation Scizz`,
+    text: [
+      name ? `Bonjour ${name},` : 'Bonjour,',
+      '',
+      'Vous avez demandé à réinitialiser le mot de passe de votre compte Scizz.',
+      `Votre code : ${code}`,
+      'Il est valable 15 minutes.',
+      '',
+      "Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail : votre mot de passe actuel reste inchangé.",
+      '',
+      "L'équipe Scizz",
+    ].join('\n'),
+    html: layout({
+      preheader: `Votre code de réinitialisation : ${code}`,
+      content:
+        heading('Réinitialisation de votre mot de passe') +
+        paragraph(name ? `Bonjour ${escapeHtml(name)},` : 'Bonjour,') +
+        paragraph('Vous avez demandé à réinitialiser le mot de passe de votre compte Scizz. Saisissez ce code dans l’application pour choisir un nouveau mot de passe.') +
+        `<div style="margin:24px 0 8px;font-size:36px;font-weight:800;letter-spacing:10px;background:${BRAND.primarySoft};color:${BRAND.primary};border-radius:12px;padding:20px;text-align:center;">${code}</div>` +
+        note("Ce code est valable 15 minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail : votre mot de passe actuel reste inchangé."),
+    }),
+  });
+};
+
+module.exports = {
+  isConfigured,
+  sendMail,
+  sendVerificationCode,
+  sendHairdresserApproved,
+  sendHairdresserRejected,
+  sendPasswordResetCode,
+};

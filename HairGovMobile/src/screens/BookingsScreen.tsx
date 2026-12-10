@@ -184,7 +184,16 @@ export const BookingsScreen = () => {
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       });
       if (!response.ok) {
-        setError('Impossible de charger vos rendez-vous.');
+        const body = await response.json().catch(() => ({}));
+        if (response.status === 401) {
+          setError('Votre session a expiré. Déconnectez-vous puis reconnectez-vous.');
+        } else if (response.status === 403) {
+          setError('Ce compte n’est pas un compte client : les rendez-vous client ne sont pas disponibles.');
+        } else if (response.status === 502 || response.status === 503) {
+          setError('Le serveur démarre, réessayez dans quelques secondes.');
+        } else {
+          setError(body?.error?.message || body?.message || `Impossible de charger vos rendez-vous (erreur ${response.status}).`);
+        }
         return;
       }
       const data = await response.json();
@@ -195,7 +204,7 @@ export const BookingsScreen = () => {
         setError(data.message || 'Impossible de charger vos rendez-vous.');
       }
     } catch {
-      setError('Impossible de charger vos rendez-vous.');
+      setError('Connexion impossible. Vérifiez votre réseau et réessayez.');
     } finally {
       setLoading(false);
       setRefreshing(false);

@@ -13,8 +13,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { createSalonWithPhotos, createSalon, getMySalon, updateSalon, CreateSalonData } from '../services/salon.service';
+import { createSalonWithPhotos, createSalon, getMySalon, updateSalon, CreateSalonData, Salon } from '../services/salon.service';
 import AddressSelector from './AddressSelector';
+import OpeningHoursEditor, { DEFAULT_HOURS, parseBusinessHours, summarizeBusinessHours } from './OpeningHoursEditor';
 import { Screen, Button, TextField, Card, SectionTitle, EmptyState, Loading, Badge } from './kit';
 import { ui, radius, type } from '../theme/ui';
 
@@ -36,18 +37,30 @@ const formatImageUrl = (url: string) => {
   return url;
 };
 
-interface Salon {
-  id: string;
-  hairdresser_id: string;
-  name: string;
-  address: string;
-  latitude: number;
-  longitude: number;
-  photos: string[];
-  is_validated: boolean;
-  created_at: string;
-  updated_at: string;
-}
+
+const EMPTY_FORM: CreateSalonData = {
+  name: '',
+  address: '',
+  latitude: 5.36, // Abidjan
+  longitude: -3.95,
+  description: '',
+  phone: '',
+  email: '',
+  business_hours: DEFAULT_HOURS,
+  photos: [],
+};
+
+const formFromSalon = (salon: Salon): CreateSalonData => ({
+  name: salon.name,
+  address: salon.address,
+  latitude: Number(salon.latitude),
+  longitude: Number(salon.longitude),
+  description: salon.description ?? '',
+  phone: salon.phone ?? '',
+  email: salon.email ?? '',
+  business_hours: parseBusinessHours(salon.business_hours) ?? DEFAULT_HOURS,
+  photos: salon.photos || [],
+});
 
 export default function BarberSalonTab() {
   const [salon, setSalon] = useState<Salon | null>(null);
@@ -55,17 +68,8 @@ export default function BarberSalonTab() {
   const [editingMode, setEditingMode] = useState(false);
   const [creatingMode, setCreatingMode] = useState(false);
   const [showAddressSelector, setShowAddressSelector] = useState(false);
-  const [formData, setFormData] = useState<CreateSalonData>({
-    name: '',
-    address: '',
-    latitude: 5.3600, // Abidjan coordinates
-    longitude: -3.9500,
-    description: '',
-    phone: '',
-    email: '',
-    business_hours: '',
-    photos: []
-  });
+  const [saving, setSaving] = useState(false);
+  const [formData, setFormData] = useState<CreateSalonData>(EMPTY_FORM);
 
   // Demander les permissions pour l'appareil photo et la galerie
   useEffect(() => {
@@ -117,9 +121,7 @@ export default function BarberSalonTab() {
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const currentPhotos = formData.photos || [];
-        const newPhotos = [...currentPhotos, result.assets[0].uri];
-        setFormData(prev => ({ ...prev, photos: newPhotos }));
+        await addPhotoToSalon(result.assets[0].uri);
       }
     } catch (error) {
       console.error('Error picking image:', error);
@@ -143,9 +145,7 @@ export default function BarberSalonTab() {
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const currentPhotos = formData.photos || [];
-        const newPhotos = [...currentPhotos, result.assets[0].uri];
-        setFormData(prev => ({ ...prev, photos: newPhotos }));
+        await addPhotoToSalon(result.assets[0].uri);
       }
     } catch (error) {
       console.error('Error taking photo:', error);
@@ -165,24 +165,20 @@ export default function BarberSalonTab() {
   const addPhotoToSalon = async (photoUri: string) => {
     try {
       if (creatingMode) {
-        // Mode création : ajouter au formulaire
-        const currentPhotos = formData.photos || [];
-        const updatedPhotos = [...currentPhotos, photoUri];
-        setFormData({ ...formData, photos: updatedPhotos });
+        // Mode création : la photo sera envoyée avec le salon
+        setFormData(prev => ({ ...prev, photos: [...(prev.photos || []), photoUri] }));
       } else if (salon) {
-        // Mode édition : mettre à jour le salon existant
-        const currentPhotos = salon.photos || [];
-        const updatedPhotos = [...currentPhotos, photoUri];
-        const updatedSalon = { ...salon, photos: updatedPhotos };
-        setSalon(updatedSalon);
-        
-        // Mettre à jour sur le backend
-        await updateSalon(salon.id, { photos: updatedPhotos });
-        Alert.alert('Succès', 'Photo ajoutée.');
+        // Salon existant : la photo est envoyée tout de suite
+        const response = await updateSalon(salon.id, { photos: [...(salon.photos || []), photoUri] });
+        if (response.success) {
+          setSalon(response.data);
+          setFormData(prev => ({ ...prev, photos: response.data.photos || [] }));
+          Alert.alert('Photo ajoutée', 'La photo a été ajoutée à votre salon.');
+        }
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Erreur lors de l\'ajout de la photo au salon:', error);
-      Alert.alert('Erreur', 'Impossible d’ajouter la photo au salon.');
+      Alert.alert('Erreur', error?.message || 'Impossible d’ajouter la photo au salon.');
     }
   };
 
@@ -197,17 +193,7 @@ export default function BarberSalonTab() {
       
       if (response.success && response.data) {
         setSalon(response.data);
-        setFormData({
-          name: response.data.name,
-          address: response.data.address,
-          latitude: response.data.latitude,
-          longitude: response.data.longitude,
-          description: '',
-          phone: '',
-          email: '',
-          business_hours: '',
-          photos: response.data.photos || []
-        });
+        setFormData(formFromSalon(response.data));
       } else {
         // No salon exists, show creation mode
         setSalon(null);
@@ -215,7 +201,7 @@ export default function BarberSalonTab() {
     } catch (error: any) {
       console.error('Error fetching salon info:', error);
       // If 404 or similar error, it means no salon exists
-      if (error.response?.status === 404) {
+      if (error?.status === 404 || error?.response?.status === 404) {
         setSalon(null);
       } else {
         Alert.alert('Erreur', 'Impossible de charger les informations du salon.');
@@ -242,6 +228,13 @@ export default function BarberSalonTab() {
       return;
     }
 
+    const hours = formData.business_hours;
+    if (hours && Object.values(hours).some((d) => d && d.close <= d.open)) {
+      Alert.alert('Horaires', 'L’heure de fermeture doit être après l’heure d’ouverture.');
+      return;
+    }
+
+    setSaving(true);
     try {
       if (creatingMode) {
         // Create new salon avec photos si disponibles
@@ -262,6 +255,7 @@ export default function BarberSalonTab() {
         const response = await updateSalon(salon.id, formData);
         if (response.success) {
           setSalon(response.data);
+          setFormData(formFromSalon(response.data));
           setEditingMode(false);
           Alert.alert('Succès', 'Les informations du salon ont été enregistrées.');
         } else {
@@ -270,38 +264,18 @@ export default function BarberSalonTab() {
       }
     } catch (error: any) {
       console.error('Error saving salon:', error);
-      const errorMessage = error.response?.data?.message || 'Impossible d’enregistrer le salon.';
-      Alert.alert('Erreur', errorMessage);
+      Alert.alert('Erreur', error?.message || 'Impossible d’enregistrer le salon.');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleCancel = () => {
     if (creatingMode) {
       setCreatingMode(false);
-      // Reset form data
-      setFormData({
-        name: '',
-        address: '',
-        latitude: 5.3600,
-        longitude: -3.9500,
-        description: '',
-        phone: '',
-        email: '',
-        business_hours: '',
-        photos: []
-      });
+      setFormData(EMPTY_FORM);
     } else if (salon) {
-      setFormData({
-        name: salon.name,
-        address: salon.address,
-        latitude: salon.latitude,
-        longitude: salon.longitude,
-        description: '',
-        phone: '',
-        email: '',
-        business_hours: '',
-        photos: salon.photos || []
-      });
+      setFormData(formFromSalon(salon));
       setEditingMode(false);
     }
   };
@@ -419,19 +393,17 @@ export default function BarberSalonTab() {
               />
             </View>
 
-            <TextField
-              label="Horaires d’ouverture"
-              icon="time-outline"
-              value={formData.business_hours}
-              onChangeText={(text) => setFormData(prev => ({ ...prev, business_hours: text }))}
-              placeholder="Ex. : Lun-Ven 9h-18h, Sam 9h-17h"
+            <SectionTitle title="Horaires d’ouverture" />
+            <OpeningHoursEditor
+              value={formData.business_hours ?? DEFAULT_HOURS}
+              onChange={(hours) => setFormData(prev => ({ ...prev, business_hours: hours }))}
             />
 
             <SectionTitle title="Photos du salon" />
             {photosStrip(formData.photos || [])}
 
             <View style={styles.actions}>
-              <Button label="Créer mon salon" onPress={handleSave} disabled={!canCreate} />
+              <Button label="Créer mon salon" onPress={handleSave} disabled={!canCreate} loading={saving} />
               <Button label="Annuler" variant="ghost" onPress={handleCancel} />
             </View>
           </ScrollView>
@@ -489,6 +461,11 @@ export default function BarberSalonTab() {
                 onChangeText={(text) => setFormData(prev => ({ ...prev, address: text }))}
                 placeholder="Adresse du salon"
               />
+              <SectionTitle title="Horaires d’ouverture" />
+              <OpeningHoursEditor
+                value={formData.business_hours ?? DEFAULT_HOURS}
+                onChange={(hours) => setFormData(prev => ({ ...prev, business_hours: hours }))}
+              />
             </>
           ) : (
             <Card>
@@ -499,6 +476,15 @@ export default function BarberSalonTab() {
               <View style={[styles.infoRow, styles.infoBorder]}>
                 <Text style={styles.infoLabel}>Adresse</Text>
                 <Text style={type.body}>{salon?.address}</Text>
+              </View>
+              <View style={[styles.infoRow, styles.infoBorder]}>
+                <Text style={styles.infoLabel}>Horaires d’ouverture</Text>
+                {(() => {
+                  const hours = parseBusinessHours(salon?.business_hours);
+                  return hours
+                    ? summarizeBusinessHours(hours).map((line) => <Text key={line} style={type.body}>{line}</Text>)
+                    : <Text style={type.secondary}>Non renseignés. Touchez « Modifier » pour les ajouter.</Text>;
+                })()}
               </View>
               <View style={[styles.infoRow, styles.infoBorder]}>
                 <Text style={styles.infoLabel}>Statut de validation</Text>
@@ -522,7 +508,7 @@ export default function BarberSalonTab() {
           {/* Actions */}
           {editingMode && (
             <View style={styles.actions}>
-              <Button label="Enregistrer" onPress={handleSave} />
+              <Button label="Enregistrer" onPress={handleSave} loading={saving} />
               <Button label="Annuler" variant="ghost" onPress={handleCancel} />
             </View>
           )}

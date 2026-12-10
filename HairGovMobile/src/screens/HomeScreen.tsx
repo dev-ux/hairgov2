@@ -21,6 +21,7 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { API_URL } from '../config/constants';
+import { sendMultipart, imagePart, apiErrorMessage } from '../services/upload';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
@@ -222,7 +223,6 @@ export default function HomeScreen() {
     }
     try {
       setSubmitting(true);
-      const token = await AsyncStorage.getItem('userToken');
       const formData = new FormData();
       formData.append('name', formName.trim());
       formData.append('price', formPrice || '0');
@@ -230,22 +230,16 @@ export default function HomeScreen() {
       formData.append('category', formCategory.trim() || 'général');
       formData.append('is_active', 'true');
       if (formPhoto) {
-        const fileName = formPhoto.split('/').pop() || 'photo.jpg';
-        const fileType = fileName.endsWith('.png') ? 'image/png' : 'image/jpeg';
-        formData.append('photo', { uri: formPhoto, name: fileName, type: fileType } as any);
+        formData.append('photo', imagePart(formPhoto));
       }
-      const res = await fetch(`${API_URL}/hairstyles`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-      const data = await res.json();
+      const res = await sendMultipart(`${API_URL}/hairstyles`, formData, 'POST');
+      const data = res.data;
       if (res.ok && data.success) {
         setHairstyles((prev) => [data.data, ...(prev ?? [])]);
         setShowAddModal(false);
         resetForm();
       } else {
-        Alert.alert('Erreur', data.message || 'Impossible d’ajouter la coiffure.');
+        Alert.alert('Erreur', apiErrorMessage(res, 'Impossible d’ajouter la coiffure.'));
       }
     } catch {
       Alert.alert('Erreur', 'Connexion impossible. Réessayez plus tard.');

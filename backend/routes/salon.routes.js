@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { upload } = require('../middleware/upload.middleware');
+const { uploadSalonPhotos } = require('../middleware/upload.middleware');
 const { 
   createSalon, 
   getSalon, 
@@ -64,10 +64,7 @@ const isAdmin = (req, res, next) => {
 router.post('/', 
   authenticate, 
   isHairdresser,
-  upload.fields([
-    { name: 'photos', maxCount: 10 },
-    { name: 'logo', maxCount: 1 }
-  ]),
+  uploadSalonPhotos,
   createSalon
 );
 
@@ -100,10 +97,7 @@ router.get('/:id', getSalon);
 router.put(
   '/:id',
   authenticate,
-  upload.fields([
-    { name: 'photos', maxCount: 10 },
-    { name: 'logo', maxCount: 1 }
-  ]),
+  uploadSalonPhotos,
   updateSalon
 );
 
