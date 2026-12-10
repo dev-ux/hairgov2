@@ -36,6 +36,7 @@ router.delete('/me/services/:serviceId', authenticate, services.deleteMine);
 
 // Carte publique d'un coiffeur
 router.get('/:id/services', services.listPublic);
+router.get('/:id/availability', services.availability);
 
 // Détail public d'un coiffeur : en dernier, sinon '/:id' intercepterait
 // '/profile', '/statistics', '/ratings'...

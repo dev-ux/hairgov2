@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import SlotPicker, { slotLabel } from '../components/SlotPicker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { API_URL } from '../config/constants';
@@ -48,8 +48,8 @@ export default function HairdresserBookingScreen() {
   const [selectedHairstyle, setSelectedHairstyle] = useState<Offer | null>(null);
   const [serviceType, setServiceType] = useState<'home' | 'salon'>(initialServiceType ?? 'salon');
   const [address, setAddress] = useState('');
-  const [scheduledTime, setScheduledTime] = useState(new Date(Date.now() + 3600000));
-  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [slot, setSlot] = useState<string | null>(null);
+  const [slotsVersion, setSlotsVersion] = useState(0); // force le rechargement des créneaux
   const [submitting, setSubmitting] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [clientName, setClientName] = useState('');
@@ -107,24 +107,14 @@ export default function HairdresserBookingScreen() {
     }
   };
 
-  const handleDateChange = (_: any, date?: Date) => {
-    setShowDatePicker(false);
-    if (date) setScheduledTime(date);
-  };
-
-  const formatDate = (date: Date) =>
-    date.toLocaleDateString('fr-FR', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
 
   const handleSubmit = async () => {
     if (!selectedHairstyle) {
       Alert.alert('Prestation requise', 'Veuillez choisir une prestation.');
+      return;
+    }
+    if (!slot) {
+      Alert.alert('Créneau requis', 'Veuillez choisir un jour et un horaire.');
       return;
     }
     if (serviceType === 'home' && !address.trim()) {
@@ -148,7 +138,7 @@ export default function HairdresserBookingScreen() {
         client_phone: clientPhone,
         hairstyle_id: selectedHairstyle.id,
         service_type: serviceType,
-        scheduled_time: scheduledTime.toISOString(),
+        scheduled_time: slot,
         location_address: serviceType === 'home' ? address : `Salon de ${hairdresserName}`,
         latitude: 5.3486,
         longitude: -4.0082,
@@ -167,6 +157,10 @@ export default function HairdresserBookingScreen() {
         setShowSuccess(true);
       } else {
         Alert.alert('Réservation impossible', result?.error?.message || result.message || 'Impossible de créer la réservation.');
+        if (result?.error?.code === 'SLOT_UNAVAILABLE') {
+          setSlot(null);
+          setSlotsVersion((v) => v + 1);
+        }
       }
     } catch {
       Alert.alert('Erreur', 'Une erreur est survenue. Veuillez réessayer.');
@@ -247,7 +241,7 @@ export default function HairdresserBookingScreen() {
                 <Card
                   key={h.id}
                   style={[styles.serviceCard, active && styles.serviceCardActive]}
-                  onPress={() => setSelectedHairstyle(h)}
+                  onPress={() => { setSelectedHairstyle(h); setSlot(null); }}
                 >
                   <View style={{ flex: 1 }}>
                     <Text style={type.headline}>{h.name}</Text>
@@ -275,11 +269,17 @@ export default function HairdresserBookingScreen() {
 
         {/* Date et heure */}
         <SectionTitle title="Date et heure" />
-        <TouchableOpacity style={styles.dateRow} onPress={() => setShowDatePicker(true)} activeOpacity={0.8}>
-          <Ionicons name="calendar-outline" size={20} color={ui.ink} />
-          <Text style={styles.dateText}>{formatDate(scheduledTime)}</Text>
-          <Ionicons name="chevron-forward" size={20} color={ui.muted} />
-        </TouchableOpacity>
+        {selectedHairstyle ? (
+          <SlotPicker
+            key={slotsVersion}
+            hairdresserId={hairdresserId}
+            hairstyleId={selectedHairstyle.id}
+            value={slot}
+            onChange={setSlot}
+          />
+        ) : (
+          <Text style={type.secondary}>Choisissez d’abord une prestation pour voir les créneaux disponibles.</Text>
+        )}
 
         {/* Récapitulatif */}
         {selectedHairstyle && (
@@ -289,6 +289,7 @@ export default function HairdresserBookingScreen() {
               <SummaryRow label="Coiffeur" value={hairdresserName} />
               <SummaryRow label="Prestation" value={selectedHairstyle.name} />
               <SummaryRow label="Lieu" value={serviceType === 'home' ? 'À domicile' : 'En salon'} />
+              <SummaryRow label="Rendez-vous" value={slot ? slotLabel(slot) : 'À choisir'} />
               <SummaryRow label="Durée estimée" value={`${selectedHairstyle.duration} min`} />
               <View style={styles.summarySep} />
               <View style={[styles.summaryRow, { marginBottom: 0, marginTop: 4 }]}>
@@ -306,19 +307,10 @@ export default function HairdresserBookingScreen() {
           label="Confirmer la réservation"
           onPress={handleSubmit}
           loading={submitting}
-          disabled={!selectedHairstyle}
+          disabled={!selectedHairstyle || !slot}
         />
       </SafeAreaView>
 
-      {showDatePicker && (
-        <DateTimePicker
-          value={scheduledTime}
-          mode="datetime"
-          display="default"
-          onChange={handleDateChange}
-          minimumDate={new Date()}
-        />
-      )}
 
       {/* Confirmation */}
       <Modal visible={showSuccess} transparent animationType="fade">

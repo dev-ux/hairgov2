@@ -11,7 +11,7 @@ import { useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL, STORAGE_KEYS } from '../config/constants';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import SlotPicker, { slotLabel } from '../components/SlotPicker';
 import { ui, radius, type } from '../theme/ui';
 import { Screen, Button, Card, TextField, SectionTitle, Loading, EmptyState } from '../components/kit';
 
@@ -46,13 +46,14 @@ const BookingFormScreen = ({ navigation }: any) => {
   const [selectedHairstyle, setSelectedHairstyle] = useState<Hairstyle | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [hairdresserId, setHairdresserId] = useState<string | null>(salon.hairdresser_id ?? null);
+  const [slot, setSlot] = useState<string | null>(null);
+  const [slotsVersion, setSlotsVersion] = useState(0);
   
   const [formData, setFormData] = useState({
     client_name: '',
     client_phone: '',
     service_type: 'salon',
-    scheduled_time: new Date(Date.now() + 3600000),
     location_address: salon.address,
     latitude: salon.latitude,
     longitude: salon.longitude,
@@ -67,14 +68,15 @@ const BookingFormScreen = ({ navigation }: any) => {
       setLoading(true);
       
       // Carte (prix) du coiffeur qui tient le salon ; à défaut, catalogue général
-      let hairdresserId = salon.hairdresser_id;
-      if (!hairdresserId) {
+      let ownerId = salon.hairdresser_id;
+      if (!ownerId) {
         const salonRes = await fetch(`${API_URL}/salons/${salon.id}`).catch(() => null);
         const salonJson = salonRes?.ok ? await salonRes.json() : null;
-        hairdresserId = salonJson?.data?.hairdresser_id ?? salonJson?.data?.salon?.hairdresser_id;
+        ownerId = salonJson?.data?.hairdresser_id ?? salonJson?.data?.salon?.hairdresser_id;
       }
-      if (hairdresserId) {
-        const menuRes = await fetch(`${API_URL}/hairdressers/${hairdresserId}/services`).catch(() => null);
+      setHairdresserId(ownerId ?? null);
+      if (ownerId) {
+        const menuRes = await fetch(`${API_URL}/hairdressers/${ownerId}/services`).catch(() => null);
         const menu = menuRes?.ok ? await menuRes.json() : null;
         const services = menu?.data?.services ?? [];
         if (services.length > 0) {
@@ -110,18 +112,7 @@ const BookingFormScreen = ({ navigation }: any) => {
 
   const handleHairstyleSelect = (hairstyle: Hairstyle) => {
     setSelectedHairstyle(hairstyle);
-  };
-
-  const handleDateChange = (event: any, selectedDate?: Date) => {
-    try {
-      setShowDatePicker(false);
-      if (selectedDate && event.type === 'set') {
-        setFormData(prev => ({ ...prev, scheduled_time: selectedDate }));
-      }
-    } catch (error) {
-      console.error('Error handling date change:', error);
-      setShowDatePicker(false);
-    }
+    setSlot(null);
   };
 
   const handleSubmit = async () => {
@@ -137,6 +128,11 @@ const BookingFormScreen = ({ navigation }: any) => {
     
     if (!selectedHairstyle) {
       Alert.alert('Prestation requise', 'Veuillez choisir une prestation.');
+      return;
+    }
+
+    if (!slot) {
+      Alert.alert('Créneau requis', 'Veuillez choisir un jour et un horaire.');
       return;
     }
 
@@ -156,7 +152,7 @@ const BookingFormScreen = ({ navigation }: any) => {
         hairdresser_id: null,
         hairstyle_id: selectedHairstyle.id,
         service_type: formData.service_type,
-        scheduled_time: formData.scheduled_time.toISOString(),
+        scheduled_time: slot,
         location_address: formData.location_address,
         latitude: formData.latitude,
         longitude: formData.longitude,
@@ -194,6 +190,10 @@ const BookingFormScreen = ({ navigation }: any) => {
         );
       } else {
         Alert.alert('Réservation impossible', result?.error?.message || result?.message || 'Impossible de créer le rendez-vous. Réessayez plus tard.');
+        if (result?.error?.code === 'SLOT_UNAVAILABLE') {
+          setSlot(null);
+          setSlotsVersion((v) => v + 1);
+        }
       }
     } catch (error) {
       console.error('Erreur création réservation:', error);
@@ -285,23 +285,19 @@ const BookingFormScreen = ({ navigation }: any) => {
 
         {/* Date et heure */}
         <SectionTitle title="Date et heure" />
-        <TouchableOpacity
-          style={styles.dateInput}
-          activeOpacity={0.85}
-          onPress={() => setShowDatePicker(true)}
-        >
-          <Ionicons name="calendar-outline" size={20} color={ui.muted} />
-          <Text style={styles.dateText}>
-            {formData.scheduled_time.toLocaleDateString('fr-FR', {
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit'
-            })}
+        {selectedHairstyle && hairdresserId ? (
+          <SlotPicker
+            key={slotsVersion}
+            hairdresserId={hairdresserId}
+            hairstyleId={selectedHairstyle.id}
+            value={slot}
+            onChange={setSlot}
+          />
+        ) : (
+          <Text style={type.secondary}>
+            {selectedHairstyle ? 'Ce salon ne prend pas encore de réservation en ligne.' : 'Choisissez d’abord une prestation pour voir les créneaux disponibles.'}
           </Text>
-          <Ionicons name="chevron-down" size={20} color={ui.muted} />
-        </TouchableOpacity>
+        )}
 
         {/* Récapitulatif */}
         {selectedHairstyle && (
@@ -317,6 +313,10 @@ const BookingFormScreen = ({ navigation }: any) => {
                 <Text style={styles.summaryValue} numberOfLines={1}>{selectedHairstyle.name}</Text>
               </View>
               <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Rendez-vous</Text>
+                <Text style={styles.summaryValue} numberOfLines={1}>{slot ? slotLabel(slot) : 'À choisir'}</Text>
+              </View>
+              <View style={styles.summaryItem}>
                 <Text style={styles.summaryLabel}>Durée</Text>
                 <Text style={styles.summaryValue}>{`${selectedHairstyle.estimated_duration} minutes`}</Text>
               </View>
@@ -330,18 +330,9 @@ const BookingFormScreen = ({ navigation }: any) => {
       </ScrollView>
 
       <View style={styles.footer}>
-        <Button label="Réserver" onPress={handleSubmit} loading={submitting} />
+        <Button label="Réserver" onPress={handleSubmit} loading={submitting} disabled={!selectedHairstyle || !slot} />
       </View>
 
-      {showDatePicker && (
-        <DateTimePicker
-          value={formData.scheduled_time}
-          mode="datetime"
-          display="default"
-          onChange={handleDateChange}
-          minimumDate={new Date()}
-        />
-      )}
     </Screen>
   );
 };

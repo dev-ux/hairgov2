@@ -1,6 +1,7 @@
 // controllers/booking.controller.js
 const db = require('../models');
 const { priceFor } = require('./hairdresserService.controller');
+const { checkSlot } = require('../services/availability.service');
 const { Op, Sequelize } = require('sequelize');
 
 // Récupération des modèles
@@ -133,6 +134,20 @@ exports.createBookingPublic = async (req, res) => {
         error: { code: 'SERVICE_NOT_OFFERED', message: pricing.error }
       });
     }
+    // Le créneau doit être libre et dans les horaires du coiffeur
+    if (hairdresser_id) {
+      const slotError = scheduled_time
+        ? await checkSlot(hairdresser_id, scheduled_time, Number(pricing.duration) || 60)
+        : 'Choisissez un créneau pour votre rendez-vous.';
+      if (slotError) {
+        await transaction.rollback();
+        return res.status(409).json({
+          success: false,
+          error: { code: 'SLOT_UNAVAILABLE', message: slotError }
+        });
+      }
+    }
+
     // Commission de la plateforme, déduite du solde du coiffeur à l'acceptation
     const service_fee = parseFloat(service_type === 'home' ? process.env.HOME_SERVICE_FEE : process.env.RESERVATION_FEE) || 25;
 

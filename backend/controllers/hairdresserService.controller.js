@@ -1,5 +1,6 @@
 // Carte des prestations d'un coiffeur : pour chaque coiffure du catalogue, son prix et sa durée.
 const { Hairdresser, Hairstyle, HairdresserService } = require('../models');
+const availability = require('../services/availability.service');
 
 const MIN_PRICE = 0;
 const MAX_PRICE = 1000000;   // FCFA
@@ -164,4 +165,37 @@ exports.priceFor = async (hairdresserId, hairstyle) => {
   const menuSize = await HairdresserService.count({ where: { hairdresser_id: hairdresserId, is_active: true } });
   if (menuSize > 0) return { error: 'Cette prestation n’est pas proposée par ce coiffeur.' };
   return { price: catalogPrice, duration: hairstyle.estimated_duration };
+};
+
+/**
+ * GET /hairdressers/:id/availability?date=YYYY-MM-DD&hairstyle_id=...
+ * Créneaux d'une journée pour la prestation choisie (durée de la carte du coiffeur).
+ */
+exports.availability = async (req, res) => {
+  try {
+    const { date, hairstyle_id } = req.query;
+    if (!availability.isDateString(date)) return fail(res, 400, 'INVALID_DATE', 'Date invalide (format AAAA-MM-JJ).');
+
+    const hairdresser = await Hairdresser.findOne({
+      where: { id: req.params.id, registration_status: 'approved' },
+      attributes: ['id'],
+    });
+    if (!hairdresser) return fail(res, 404, 'HAIRDRESSER_NOT_FOUND', 'Coiffeur introuvable.');
+
+    let duration = parseDuration(req.query.duration) || 60;
+    if (hairstyle_id) {
+      const hairstyle = await Hairstyle.findByPk(hairstyle_id);
+      if (!hairstyle) return fail(res, 404, 'HAIRSTYLE_NOT_FOUND', 'Coiffure introuvable.');
+      const pricing = await exports.priceFor(hairdresser.id, hairstyle);
+      if (pricing.error) return fail(res, 400, 'SERVICE_NOT_OFFERED', pricing.error);
+      duration = Number(pricing.duration) || duration;
+    }
+
+    const day = await availability.getDaySlots(hairdresser.id, date, duration);
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, data: { ...day, duration, step: availability.SLOT_STEP_MIN } });
+  } catch (error) {
+    console.error('Availability error:', error);
+    fail(res, 500, 'AVAILABILITY_ERROR', 'Impossible de charger les disponibilités.');
+  }
 };
