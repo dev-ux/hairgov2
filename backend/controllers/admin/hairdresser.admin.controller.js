@@ -1,5 +1,18 @@
 const db = require('../../models');
 const { Op } = require('sequelize');
+const emailService = require('../../services/email.service');
+
+/**
+ * Informe le coiffeur par e-mail que son profil vient d'être validé.
+ * Envoi en arrière-plan : un échec d'envoi ne doit jamais faire échouer l'action de l'admin.
+ */
+const notifyHairdresserApproved = (user) => {
+  if (!user?.email || !emailService.isConfigured()) return;
+  emailService
+    .sendHairdresserApproved(user.email, user.full_name)
+    .then(() => console.log(`E-mail de validation envoyé au coiffeur ${user.id}`))
+    .catch((err) => console.error(`Échec de l'e-mail de validation (coiffeur ${user.id}):`, err.message));
+};
 
 /**
  * Obtenir un coiffeur par son ID
@@ -118,6 +131,8 @@ exports.validateHairdresser = async (req, res) => {
       });
     }
 
+    const previousStatus = hairdresser.registration_status;
+
     // Mettre à jour le statut du coiffeur
     await hairdresser.update({
       registration_status: status,
@@ -131,6 +146,10 @@ exports.validateHairdresser = async (req, res) => {
     }
 
     await transaction.commit();
+
+    if (status === 'approved' && previousStatus !== 'approved') {
+      notifyHairdresserApproved(hairdresser.user);
+    }
     
     // Préparer la réponse
     const response = {
@@ -255,7 +274,7 @@ exports.toggleHairdresserStatus = async (req, res) => {
       include: [{
         model: db.User,
         as: 'user',
-        attributes: ['id', 'is_active', 'full_name']
+        attributes: ['id', 'is_active', 'full_name', 'email']
       }],
       transaction
     });
@@ -267,7 +286,7 @@ exports.toggleHairdresserStatus = async (req, res) => {
         include: [{
           model: db.User,
           as: 'user',
-          attributes: ['id', 'is_active', 'full_name']
+          attributes: ['id', 'is_active', 'full_name', 'email']
         }],
         transaction
       });
@@ -297,6 +316,7 @@ exports.toggleHairdresserStatus = async (req, res) => {
     console.log('Résultat de la mise à jour utilisateur:', updatedUser ? 'Succès' : 'Échec');
     
     // Mettre à jour le statut d'enregistrement du coiffeur
+    const previousStatus = hairdresser.registration_status;
     const newStatus = is_active ? 'approved' : 'rejected';
     const updatedHairdresser = await hairdresser.update({ 
       registration_status: newStatus,
@@ -314,6 +334,10 @@ exports.toggleHairdresserStatus = async (req, res) => {
     console.log('Statut coiffeur après rechargement:', hairdresser.registration_status);
 
     await transaction.commit();
+
+    if (newStatus === 'approved' && previousStatus !== 'approved') {
+      notifyHairdresserApproved(hairdresser.user);
+    }
 
     res.status(200).json({
       success: true,
@@ -376,6 +400,7 @@ exports.updateHairdresser = async (req, res) => {
       await hairdresser.user.update(userUpdates, { transaction });
     }
 
+    const previousStatus = hairdresser.registration_status;
     const hairdresserUpdates = {};
     if (profession !== undefined) hairdresserUpdates.profession = profession;
     if (residential_address !== undefined) hairdresserUpdates.residential_address = residential_address;
@@ -387,6 +412,10 @@ exports.updateHairdresser = async (req, res) => {
 
     await transaction.commit();
     await hairdresser.reload({ include: [{ model: db.User, as: 'user' }] });
+
+    if (hairdresser.registration_status === 'approved' && previousStatus !== 'approved') {
+      notifyHairdresserApproved(hairdresser.user);
+    }
 
     res.status(200).json({ success: true, data: hairdresser });
   } catch (error) {

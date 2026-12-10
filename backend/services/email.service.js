@@ -70,18 +70,134 @@ const sendMail = async ({ to, subject, text, html }) => {
   await getTransporter().sendMail({ from, to, subject, text, html });
 };
 
+// ---------------------------------------------------------------------------
+// Gabarit commun des e-mails Scizz (tables + styles en ligne pour les clients mail)
+// ---------------------------------------------------------------------------
+const BRAND = {
+  primary: '#6C63FF',
+  primarySoft: '#ECEAFF',
+  ink: '#1F1D2B',
+  muted: '#7A7A85',
+  border: '#E6E6EB',
+  surface: '#F4F4F6',
+};
+const SUPPORT_EMAIL = 'contact@kobinatech.com';
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const layout = ({ preheader, content }) => `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Scizz</title>
+</head>
+<body style="margin:0;padding:0;background:${BRAND.surface};">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.surface};">
+  <tr><td align="center" style="padding:40px 16px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
+      <tr><td style="padding:0 8px 24px;font-family:${FONT};font-size:26px;font-weight:800;letter-spacing:-0.5px;color:${BRAND.primary};">Scizz</td></tr>
+      <tr><td style="background:#FFFFFF;border:1px solid ${BRAND.border};border-radius:16px;padding:40px 36px;font-family:${FONT};color:${BRAND.ink};">
+        ${content}
+      </td></tr>
+      <tr><td style="padding:24px 8px 0;font-family:${FONT};font-size:12px;line-height:18px;color:${BRAND.muted};">
+        Vous recevez cet e-mail car vous disposez d'un compte Scizz.<br>
+        Une question ? Écrivez-nous à <a href="mailto:${SUPPORT_EMAIL}" style="color:${BRAND.primary};text-decoration:none;">${SUPPORT_EMAIL}</a>.<br><br>
+        © ${new Date().getFullYear()} Scizz · Kobinatech. Tous droits réservés.
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>`;
+
+const heading = (text) =>
+  `<h1 style="margin:0 0 20px;font-size:24px;line-height:32px;font-weight:700;color:${BRAND.ink};">${text}</h1>`;
+const paragraph = (text) =>
+  `<p style="margin:0 0 16px;font-size:16px;line-height:26px;color:${BRAND.ink};">${text}</p>`;
+const note = (text) =>
+  `<p style="margin:24px 0 0;font-size:14px;line-height:22px;color:${BRAND.muted};">${text}</p>`;
+
 const sendVerificationCode = (to, code) =>
   sendMail({
     to,
     subject: `${code} est votre code Scizz`,
     text: `Bonjour,\n\nVotre code de vérification Scizz est : ${code}\nIl est valable 10 minutes.\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.\n\nL'équipe Scizz`,
-    html: `
-      <div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1F1D2B">
-        <h1 style="font-size:24px;margin:0 0 16px">Votre code de vérification</h1>
-        <p style="font-size:16px;line-height:24px;color:#7A7A85;margin:0 0 24px">Saisissez ce code dans l'application Scizz pour confirmer votre adresse e-mail.</p>
-        <div style="font-size:36px;font-weight:800;letter-spacing:10px;background:#ECEAFF;color:#6C63FF;border-radius:16px;padding:20px;text-align:center">${code}</div>
-        <p style="font-size:14px;line-height:20px;color:#7A7A85;margin:24px 0 0">Ce code est valable 10 minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.</p>
-      </div>`,
+    html: layout({
+      preheader: `Votre code de vérification : ${code}`,
+      content:
+        heading('Votre code de vérification') +
+        paragraph("Saisissez ce code dans l'application Scizz pour confirmer votre adresse e-mail.") +
+        `<div style="margin:24px 0 8px;font-size:36px;font-weight:800;letter-spacing:10px;background:${BRAND.primarySoft};color:${BRAND.primary};border-radius:12px;padding:20px;text-align:center;">${code}</div>` +
+        note("Ce code est valable 10 minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez simplement cet e-mail."),
+    }),
   });
 
-module.exports = { isConfigured, sendMail, sendVerificationCode };
+/** E-mail envoyé au coiffeur lorsque son profil est validé par l'équipe Scizz. */
+const sendHairdresserApproved = (to, fullName) => {
+  const name = String(fullName || '').trim();
+  const greeting = name ? `Bonjour ${escapeHtml(name)},` : 'Bonjour,';
+  const steps = [
+    ['Activez votre disponibilité', 'depuis l\'onglet Accueil de votre espace professionnel, pour apparaître auprès des clients.'],
+    ['Répondez aux demandes', 'dans l\'onglet Demandes : acceptez ou refusez chaque réservation.'],
+    ['Suivez vos rendez-vous', 'dans l\'onglet Agenda, du début à la fin de chaque prestation.'],
+  ];
+  const stepsHtml = steps
+    .map(([title, body], i) => `
+      <tr>
+        <td valign="top" style="padding:0 14px 16px 0;width:28px;">
+          <div style="width:28px;height:28px;border-radius:14px;background:${BRAND.primarySoft};color:${BRAND.primary};font-size:14px;font-weight:700;line-height:28px;text-align:center;">${i + 1}</div>
+        </td>
+        <td valign="top" style="padding:3px 0 16px;font-size:15px;line-height:23px;color:${BRAND.ink};">
+          <strong>${title}</strong> ${body}
+        </td>
+      </tr>`)
+    .join('');
+
+  return sendMail({
+    to,
+    subject: 'Votre profil professionnel Scizz est validé',
+    text: [
+      name ? `Bonjour ${name},` : 'Bonjour,',
+      '',
+      "Nous avons le plaisir de vous informer que votre profil professionnel a été examiné et validé par l'équipe Scizz.",
+      'Il est désormais visible par les clients de la plateforme.',
+      '',
+      'Pour bien démarrer :',
+      ...steps.map(([title, body], i) => `${i + 1}. ${title} ${body}`),
+      '',
+      `Pour toute question, notre équipe reste à votre disposition à l'adresse ${SUPPORT_EMAIL}.`,
+      '',
+      'Nous vous souhaitons une belle réussite sur Scizz.',
+      '',
+      "Cordialement,",
+      "L'équipe Scizz",
+    ].join('\n'),
+    html: layout({
+      preheader: 'Votre profil est désormais visible par les clients Scizz.',
+      content:
+        `<div style="display:inline-block;margin:0 0 20px;padding:6px 12px;border-radius:999px;background:#E7F7EE;color:#1E9E5A;font-size:13px;font-weight:600;">Profil validé</div>` +
+        heading('Bienvenue parmi les professionnels Scizz') +
+        paragraph(greeting) +
+        paragraph("Nous avons le plaisir de vous informer que votre profil professionnel a été examiné et <strong>validé</strong> par l'équipe Scizz. Il est désormais visible par les clients de la plateforme.") +
+        `<p style="margin:28px 0 16px;font-size:16px;font-weight:700;color:${BRAND.ink};">Pour bien démarrer</p>` +
+        `<table role="presentation" cellpadding="0" cellspacing="0" width="100%">${stepsHtml}</table>` +
+        `<div style="margin:12px 0 0;padding-top:24px;border-top:1px solid ${BRAND.border};">` +
+        paragraph(`Pour toute question, notre équipe reste à votre disposition à l'adresse <a href="mailto:${SUPPORT_EMAIL}" style="color:${BRAND.primary};text-decoration:none;">${SUPPORT_EMAIL}</a>.`) +
+        paragraph('Nous vous souhaitons une belle réussite sur Scizz.') +
+        `<p style="margin:24px 0 0;font-size:16px;line-height:26px;color:${BRAND.ink};">Cordialement,<br><strong>L'équipe Scizz</strong></p>` +
+        `</div>`,
+    }),
+  });
+};
+
+module.exports = { isConfigured, sendMail, sendVerificationCode, sendHairdresserApproved };
