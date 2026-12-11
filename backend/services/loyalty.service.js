@@ -6,7 +6,7 @@
 //   déplacement dû), rendue si le rendez-vous est refusé ou annulé, et remboursée au coiffeur
 //   par Scizz (crédit sur son solde) quand la prestation est terminée.
 const { Op } = require('sequelize');
-const { LoyaltyCard, LoyaltyEvent, Hairdresser, BalanceTransaction, User } = require('../models');
+const { LoyaltyCard, LoyaltyEvent, Hairdresser, BalanceTransaction, User, Booking } = require('../models');
 
 const GOAL = 10;
 // Une seule coupe tamponnée par client et par coiffeur sur cette durée (anti-abus)
@@ -174,20 +174,37 @@ const refundReward = async (booking, transaction) => {
   return { refunded: true, amount };
 };
 
-/** Cartes du client, la plus avancée d'abord */
+const HAIRDRESSER_INCLUDE = {
+  model: Hairdresser,
+  as: 'hairdresser',
+  attributes: ['id', 'loyalty_enabled'],
+  include: [{ model: User, as: 'user', attributes: ['full_name', 'profile_photo'] }],
+};
+
+/**
+ * Cartes du client, la plus avancée d'abord. Un coiffeur déjà réservé sans tampon encore
+ * apparaît avec une carte à 0 (si sa carte de fidélité est active).
+ */
 const cardsForClient = async (clientId) => {
-  const cards = await LoyaltyCard.findAll({
-    where: { client_id: clientId },
-    include: [{
-      model: Hairdresser,
-      as: 'hairdresser',
-      attributes: ['id', 'loyalty_enabled'],
-      include: [{ model: User, as: 'user', attributes: ['full_name', 'profile_photo'] }],
-    }],
+  const [cards, bookings] = await Promise.all([
+    LoyaltyCard.findAll({ where: { client_id: clientId }, include: [HAIRDRESSER_INCLUDE] }),
+    Booking.findAll({
+      where: { client_id: clientId, hairdresser_id: { [Op.ne]: null } },
+      attributes: ['hairdresser_id'],
+      include: [HAIRDRESSER_INCLUDE],
+    }),
+  ]);
+  const withCard = new Set(cards.map((c) => c.hairdresser_id));
+  const started = new Map();
+  bookings.forEach((b) => {
+    if (b.hairdresser && b.hairdresser.loyalty_enabled !== false && !withCard.has(b.hairdresser_id)) {
+      started.set(b.hairdresser_id, b.hairdresser);
+    }
   });
-  return cards
-    .map((c) => serializeCard(c, c.hairdresser))
-    .sort((a, b) => b.rewards_available - a.rewards_available || b.stamps - a.stamps);
+  return [
+    ...cards.map((c) => serializeCard(c, c.hairdresser)),
+    ...[...started.values()].map((h) => serializeCard(null, h)),
+  ].sort((a, b) => b.rewards_available - a.rewards_available || b.stamps - a.stamps);
 };
 
 const cardFor = async (clientId, hairdresserId) => {
