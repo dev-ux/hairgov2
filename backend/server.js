@@ -290,7 +290,9 @@ app.get('/health', (req, res) => {
   res.status(200).json({ 
     status: 'OK', 
     timestamp: new Date().toISOString(),
-    service: 'HAIRGO API'
+    service: 'HAIRGO API',
+    // Commit déployé (fourni par Render) : permet de vérifier qu'un déploiement est en ligne
+    commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 8) || null
   });
 });
 

@@ -12,6 +12,17 @@ router.use(function(req, res, next) {
   next();
 });
 
+// Notification de test envoyée à son propre téléphone (bouton « Tester les notifications »)
+router.post("/test", authenticate, async (req, res) => {
+  try {
+    const result = await require('../services/notification.service').sendTestNotification(req.userId);
+    res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    console.error('Test de notification impossible:', error.message);
+    res.status(500).json({ success: false, error: { code: 'PUSH_TEST_ERROR', message: 'Test impossible pour le moment.' } });
+  }
+});
+
 // Route publique - Récupérer toutes les notifications (pour développement)
 // TODO: À remplacer par une route authentifiée en production
 router.get(

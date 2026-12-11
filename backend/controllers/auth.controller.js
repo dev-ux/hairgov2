@@ -674,6 +674,7 @@ exports.updateFCMToken = async (req, res) => {
       { fcm_token },
       { where: { id: req.userId } }
     );
+    console.log(`📱 Téléphone ${fcm_token ? 'enregistré' : 'retiré'} pour les notifications (utilisateur ${String(req.userId).slice(0, 8)})`);
 
     res.status(200).json({
       success: true,

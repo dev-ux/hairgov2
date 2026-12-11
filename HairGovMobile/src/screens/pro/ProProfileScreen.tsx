@@ -8,6 +8,7 @@ import { ui } from '../../theme/ui';
 import { useAuth } from '../../contexts/AuthContext';
 import { proService, ProUser, toNumber } from '../../services/pro.service';
 import { ProfileBanner, missingProfileItems } from './proUi';
+import { testNotifications } from '../../services/push';
 
 const CGU_URL = 'https://kobinatech.com/cgu';
 const PRIVACY_URL = 'https://kobinatech.com/politique-de-confidentialite';
@@ -36,6 +37,16 @@ export default function ProProfileScreen() {
   const [user, setUser] = useState<ProUser | null>(null);
   const [ratingCount, setRatingCount] = useState(0);
   const [deleting, setDeleting] = useState(false);
+  const [testingPush, setTestingPush] = useState(false);
+  const runPushTest = async () => {
+    if (testingPush) return;
+    setTestingPush(true);
+    try {
+      await testNotifications();
+    } finally {
+      setTestingPush(false);
+    }
+  };
 
   useFocusEffect(useCallback(() => {
     proService.me().then(setUser).catch(() => {});
@@ -130,6 +141,10 @@ export default function ProProfileScreen() {
           { icon: 'storefront-outline', label: 'Mon salon', onPress: () => navigation.navigate('ProSalon') },
           { icon: 'time-outline', label: 'Historique des rendez-vous', onPress: () => navigation.navigate('ProHistory', { kind: 'history' }) },
           { icon: 'star-outline', label: 'Mes avis', onPress: () => navigation.navigate('ProHistory', { kind: 'reviews' }) },
+        ]} />
+
+        <Section title="Notifications" rows={[
+          { icon: 'notifications-outline', label: testingPush ? 'Envoi en cours…' : 'Tester les notifications', onPress: runPushTest },
         ]} />
 
         <Section title="Aide" rows={[

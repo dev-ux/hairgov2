@@ -1,6 +1,6 @@
 // Notifications push (Expo) : permission, jeton de l'appareil envoyé au serveur,
 // affichage quand l'app est ouverte et ouverture du bon écran au toucher.
-import { Platform } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
@@ -29,10 +29,15 @@ export const setPushSignedIn = (value: boolean) => {
   signedIn = value;
 };
 
-/** Demande la permission puis envoie le jeton de l'appareil au serveur. Silencieux en cas d'échec. */
-export const registerForPush = async (): Promise<string | null> => {
+type RegisterResult =
+  | { ok: true; token: string }
+  | { ok: false; reason: 'simulator' | 'no_project' | 'denied' | 'blocked' | 'error'; message?: string };
+
+/** Demande la permission puis envoie le jeton de l'appareil au serveur, avec la raison d'un échec */
+const register = async (): Promise<RegisterResult> => {
   try {
-    if (!Device.isDevice || !projectId) return null;
+    if (!Device.isDevice) return { ok: false, reason: 'simulator' };
+    if (!projectId) return { ok: false, reason: 'no_project' };
 
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
@@ -43,19 +48,75 @@ export const registerForPush = async (): Promise<string | null> => {
       });
     }
 
-    let { status } = await Notifications.getPermissionsAsync();
-    if (status !== 'granted') {
-      ({ status } = await Notifications.requestPermissionsAsync());
+    let permission = await Notifications.getPermissionsAsync();
+    if (permission.status !== 'granted' && permission.canAskAgain) {
+      permission = await Notifications.requestPermissionsAsync();
     }
-    if (status !== 'granted') return null;
+    if (permission.status !== 'granted') {
+      return { ok: false, reason: permission.canAskAgain ? 'denied' : 'blocked' };
+    }
 
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
     await api.put('/auth/update-fcm-token', { fcm_token: token });
     registeredToken = token;
-    return token;
+    return { ok: true, token };
   } catch (error) {
-    console.warn('Notifications push indisponibles :', (error as Error)?.message);
-    return null;
+    const message = (error as any)?.response?.data?.error?.message ?? (error as Error)?.message;
+    console.warn('Notifications push indisponibles :', message);
+    return { ok: false, reason: 'error', message };
+  }
+};
+
+/** Enregistrement silencieux à la connexion */
+export const registerForPush = async (): Promise<string | null> => {
+  const result = await register();
+  return result.ok ? result.token : null;
+};
+
+const PUSH_ERRORS: Record<string, string> = {
+  NO_DEVICE: 'Le serveur n’a pas reçu l’identifiant de ce téléphone. Réessayez dans un instant.',
+  InvalidCredentials: 'La clé de notifications Apple (ou Firebase pour Android) n’est pas configurée sur EAS.',
+  DeviceNotRegistered: 'Ce téléphone n’accepte plus les notifications de Scizz. Réinstallez l’app ou réactivez les notifications.',
+  MismatchSenderId: 'La configuration Firebase de l’app ne correspond pas à la clé envoyée sur EAS.',
+  MessageRateExceeded: 'Trop de notifications envoyées à ce téléphone. Réessayez dans quelques minutes.',
+};
+
+/** Bouton « Tester les notifications » : enregistre ce téléphone puis s'envoie une notification */
+export const testNotifications = async () => {
+  const reg = await register();
+  if (!reg.ok) {
+    if (reg.reason === 'blocked' || reg.reason === 'denied') {
+      Alert.alert(
+        'Notifications désactivées',
+        'Autorisez les notifications de Scizz dans les réglages du téléphone pour être prévenu de vos rendez-vous.',
+        [{ text: 'Plus tard', style: 'cancel' }, { text: 'Ouvrir les réglages', onPress: () => Linking.openSettings() }]
+      );
+      return;
+    }
+    const messages = {
+      simulator: 'Les notifications ne fonctionnent que sur un vrai téléphone.',
+      no_project: 'Cette version de l’app n’est pas configurée pour les notifications.',
+      error: `Enregistrement du téléphone impossible${reg.message ? ` : ${reg.message}` : ''}.`,
+    };
+    Alert.alert('Test impossible', messages[reg.reason]);
+    return;
+  }
+  try {
+    const { data } = await api.post<{ success: boolean; data: { ok: boolean; code: string; message: string } }>('/notifications/test');
+    const result = data.data;
+    if (result.ok) {
+      Alert.alert('Notification envoyée', 'Elle doit arriver dans quelques secondes. Si rien ne s’affiche, vérifiez le mode Concentration ou Ne pas déranger.');
+    } else {
+      Alert.alert('Notification non remise', PUSH_ERRORS[result.code] ?? result.message);
+    }
+  } catch (error: any) {
+    const status = error?.status ?? error?.response?.status;
+    Alert.alert(
+      'Test impossible',
+      status === 404
+        ? 'Le serveur n’est pas encore à jour. Réessayez après le prochain déploiement.'
+        : error?.response?.data?.error?.message ?? error?.message ?? 'Réessayez plus tard.'
+    );
   }
 };
 

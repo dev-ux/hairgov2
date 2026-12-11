@@ -67,8 +67,13 @@ const sendPushNotification = async (userId, title, body, data = {}) => {
     if (!userId) return null;
     await saveNotification(userId, title, body, data);
     const user = await User.findByPk(userId, { attributes: ['id', 'fcm_token'] });
-    if (!user || !isExpoToken(user.fcm_token)) return null;
+    const who = String(userId).slice(0, 8);
+    if (!user || !isExpoToken(user.fcm_token)) {
+      console.log(`🔕 Push « ${data.type || 'general'} » non envoyée : aucun téléphone enregistré pour l'utilisateur ${who}`);
+      return null;
+    }
     const [ticket] = await sendToExpo([buildMessage(user.fcm_token, title, body, data)]);
+    console.log(`🔔 Push « ${data.type || 'general'} » pour l'utilisateur ${who} : ${ticket ? ticket.status : 'sans réponse'}`);
     return ticket || null;
   } catch (error) {
     console.error('Error sending push notification:', error.message);
@@ -133,7 +138,45 @@ const getUserNotifications = async (userId, page = 1, limit = 20) => {
   };
 };
 
+/**
+ * Notification de test envoyée à l'utilisateur lui-même, avec un diagnostic lisible :
+ * appareil non enregistré, envoi refusé par Expo, ou refus d'Apple / Google (reçu Expo).
+ */
+const sendTestNotification = async (userId) => {
+  const user = await User.findByPk(userId, { attributes: ['id', 'fcm_token'] });
+  if (!user || !isExpoToken(user.fcm_token)) {
+    return { ok: false, code: 'NO_DEVICE', message: 'Aucun téléphone enregistré pour ce compte.' };
+  }
+  const [ticket] = await sendToExpo([
+    buildMessage(user.fcm_token, 'Notifications activées 🔔', 'Vous recevrez ici vos réservations et leurs réponses.', { type: 'test' }),
+  ]);
+  if (!ticket || ticket.status !== 'ok') {
+    const reason = ticket?.details?.error || ticket?.message || 'Envoi impossible';
+    return { ok: false, code: 'SEND_FAILED', message: reason };
+  }
+  // Le reçu dit si Apple ou Google ont accepté la notification (quelques secondes après l'envoi)
+  for (let i = 0; i < 3; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    try {
+      const res = await fetch('https://exp.host/--/api/v2/push/getReceipts', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: [ticket.id] }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const receipt = (await res.json())?.data?.[ticket.id];
+      if (!receipt) continue;
+      if (receipt.status === 'ok') return { ok: true, code: 'DELIVERED', message: 'Notification remise à Apple / Google.' };
+      return { ok: false, code: receipt.details?.error || 'DELIVERY_FAILED', message: receipt.message || 'Remise refusée' };
+    } catch {
+      // On réessaie
+    }
+  }
+  return { ok: true, code: 'SENT', message: 'Notification envoyée, confirmation d’Apple / Google en attente.' };
+};
+
 module.exports = {
+  sendTestNotification,
   sendPushNotification,
   sendBulkPushNotification,
   markAsRead,

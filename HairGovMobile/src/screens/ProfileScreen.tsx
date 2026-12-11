@@ -20,6 +20,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { sendMultipart, imagePart, apiErrorMessage } from '../services/upload';
 import { useAuth } from '../contexts/AuthContext';
+import { testNotifications } from '../services/push';
 import { API_URL } from '../config/constants';
 import { ui, type } from '../theme/ui';
 import { Screen, ScreenHeader, Button, TextField, ListGroup, ListRow } from '../components/kit';
@@ -55,6 +56,16 @@ const ProfileScreen = () => {
   const [editModal, setEditModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [photoVersion, setPhotoVersion] = useState(0);
+  const [testingPush, setTestingPush] = useState(false);
+  const runPushTest = async () => {
+    if (testingPush) return;
+    setTestingPush(true);
+    try {
+      await testNotifications();
+    } finally {
+      setTestingPush(false);
+    }
+  };
 
   // Edit form state
   const [editName, setEditName] = useState(user?.full_name || '');
@@ -241,6 +252,14 @@ const ProfileScreen = () => {
         <ListGroup title="Mon activité">
           <ListRow icon="heart-outline" label="Favoris" onPress={() => handleMenuPress('Favorites')} />
           <ListRow icon="stats-chart-outline" label="Statistiques" onPress={() => handleMenuPress('Statistics')} />
+        </ListGroup>
+
+        <ListGroup title="Notifications">
+          <ListRow
+            icon="notifications-outline"
+            label={testingPush ? 'Envoi en cours…' : 'Tester les notifications'}
+            onPress={runPushTest}
+          />
         </ListGroup>
 
         <ListGroup title="Compte">
