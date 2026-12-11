@@ -21,6 +21,7 @@ import ProfileScreen from '../screens/ProfileScreen';
 import SalonDetailScreen from '../screens/SalonDetailScreen';
 // Import des nouveaux écrans
 import FavoritesScreen from '../screens/FavoritesScreen';
+import LoyaltyCardsScreen from '../screens/LoyaltyCardsScreen';
 import { HistoryScreen } from '../screens/HistoryScreen';
 import StatisticsScreen from '../screens/StatisticsScreen';
 import BookingsScreen from '../screens/BookingsScreen';
@@ -97,6 +98,7 @@ export type RootStackParamList = {
   BookingForm: { salon: { id: string; name: string; address: string; latitude: number; longitude: number } };
   // Autres écrans du profil
   Favorites: undefined;
+  LoyaltyCards: undefined;
   Hairstyles: undefined;
   HairstylesGallery: undefined;
   HairstyleDetail: { hairstyleId: string };
@@ -204,6 +206,7 @@ export const AppNavigator = () => {
         <Stack.Screen name="ProActivity" component={ProActivityScreen} options={proHeader('Mon activité')} />
         <Stack.Screen name="ProServices" component={ProServicesScreen} options={proHeader('Mes prestations')} />
         <Stack.Screen name="ProAccounting" component={ProAccountingScreen} options={proHeader('Ma comptabilité')} />
+        <Stack.Screen name="LoyaltyCards" component={LoyaltyCardsScreen} options={proHeader('Mes cartes de fidélité')} />
         <Stack.Screen name="ProInfo" component={ProInfoScreen} options={proHeader('Informations personnelles')} />
         <Stack.Screen name="ProSalon" component={BarberSalonTab} options={proHeader('')} />
         <Stack.Screen

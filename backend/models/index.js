@@ -251,6 +251,12 @@ const Hairdresser = sequelize.define('Hairdresser', {
     set(value) {
       this.setDataValue('home_service_zones', Array.isArray(value) && value.length ? JSON.stringify(value) : null);
     }
+  },
+  // Carte de fidélité (10 tampons = 1 coupe offerte, remboursée par Scizz)
+  loyalty_enabled: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: true
   }
 }, {
   tableName: 'hairdressers',
@@ -364,7 +370,24 @@ const Booking = sequelize.define('Booking', {
     defaultValue: false
   },
   extension_minutes: DataTypes.INTEGER,
-  extension_approved: DataTypes.BOOLEAN
+  extension_approved: DataTypes.BOOLEAN,
+  // Réservation faite par le client connecté (jeton vérifié) : seule à donner un tampon
+  client_verified: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
+  // Coupe offerte par la carte de fidélité ; loyalty_value = montant remboursé au coiffeur par Scizz
+  loyalty_reward: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
+  loyalty_value: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0
+  }
 }, {
   tableName: 'bookings',
   timestamps: true,
@@ -828,6 +851,49 @@ Hairstyle.belongsToMany(Hairdresser, {
 
 Hairdresser.hasMany(HairdresserService, { foreignKey: 'hairdresser_id', as: 'services' });
 Hairdresser.hasMany(AccountEntry, { foreignKey: 'hairdresser_id', as: 'accountEntries' });
+
+// ==========================================
+// FIDÉLITÉ : une carte par client et par coiffeur
+// ==========================================
+const LoyaltyCard = sequelize.define('LoyaltyCard', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  client_id: { type: DataTypes.UUID, allowNull: false },
+  hairdresser_id: { type: DataTypes.UUID, allowNull: false },
+  // Tampons de la carte en cours (0 à 9)
+  stamps: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  // Coupes offertes gagnées et pas encore utilisées
+  rewards_available: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  total_stamps: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  rewards_used: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 }
+}, {
+  tableName: 'loyalty_cards',
+  timestamps: true,
+  underscored: true,
+  indexes: [{ unique: true, fields: ['client_id', 'hairdresser_id'] }]
+});
+
+// Historique de la carte : chaque tampon et chaque coupe offerte, avec sa justification
+const LoyaltyEvent = sequelize.define('LoyaltyEvent', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  card_id: { type: DataTypes.UUID, allowNull: false },
+  booking_id: { type: DataTypes.UUID, allowNull: true },
+  // visit : coupe terminée ; referral : parrainage ; reward_used / reward_released : coupe offerte réservée / rendue
+  kind: { type: DataTypes.STRING(20), allowNull: false },
+  stamps_delta: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  // Prix payé pour la prestation (hors déplacement) : plafond du remboursement de la coupe offerte
+  amount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 }
+}, {
+  tableName: 'loyalty_events',
+  timestamps: true,
+  underscored: true,
+  updatedAt: false,
+  indexes: [{ fields: ['card_id'] }, { unique: true, fields: ['booking_id', 'kind'] }]
+});
+
+LoyaltyCard.belongsTo(Hairdresser, { foreignKey: 'hairdresser_id', as: 'hairdresser' });
+LoyaltyCard.belongsTo(User, { foreignKey: 'client_id', as: 'client' });
+LoyaltyCard.hasMany(LoyaltyEvent, { foreignKey: 'card_id', as: 'events' });
+LoyaltyEvent.belongsTo(LoyaltyCard, { foreignKey: 'card_id', as: 'card' });
 HairdresserService.belongsTo(Hairdresser, { foreignKey: 'hairdresser_id', as: 'hairdresser' });
 HairdresserService.belongsTo(Hairstyle, { foreignKey: 'hairstyle_id', as: 'hairstyle' });
 
@@ -1051,5 +1117,7 @@ module.exports = {
   FavoriteSalon,
   FavoriteHairstyle,
   HairdresserService,
-  AccountEntry
+  AccountEntry,
+  LoyaltyCard,
+  LoyaltyEvent
 };

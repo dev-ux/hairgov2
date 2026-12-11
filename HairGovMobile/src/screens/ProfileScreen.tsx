@@ -31,6 +31,7 @@ type RootStackParamList = {
   Settings: undefined;
   Login: undefined;
   Favorites: undefined;
+  LoyaltyCards: undefined;
   Statistics: undefined;
   Bookings: undefined;
   Payments: undefined;
@@ -250,6 +251,7 @@ const ProfileScreen = () => {
         </ListGroup>
 
         <ListGroup title="Mon activité">
+          <ListRow icon="gift-outline" label="Mes cartes de fidélité" onPress={() => navigation.navigate('LoyaltyCards')} />
           <ListRow icon="heart-outline" label="Favoris" onPress={() => handleMenuPress('Favorites')} />
           <ListRow icon="stats-chart-outline" label="Statistiques" onPress={() => handleMenuPress('Statistics')} />
         </ListGroup>

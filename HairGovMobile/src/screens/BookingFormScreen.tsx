@@ -11,6 +11,8 @@ import { useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL, STORAGE_KEYS } from '../config/constants';
+import { LoyaltyCardData, loyaltyService } from '../services/loyalty';
+import { LoyaltyStampCard, RewardToggle } from '../components/LoyaltyStampCard';
 import SlotPicker, { slotLabel } from '../components/SlotPicker';
 import { BookingWhen, getBookingWhen, getClientPlace } from '../services/clientPlace';
 import ServiceLocationPicker, {
@@ -58,6 +60,17 @@ const BookingFormScreen = ({ navigation }: any) => {
   const [zoneId, setZoneId] = useState<string | null>(null);
   const zone = homeService.zones.find((z) => z.id === zoneId) ?? null;
   const travelFee = travelFeeOf(homeService, zoneId) ?? 0;
+  // Carte de fidélité chez le coiffeur du salon ; coupe offerte appliquée par défaut si disponible
+  const [loyaltyCard, setLoyaltyCard] = useState<LoyaltyCardData | null>(null);
+  const [useReward, setUseReward] = useState(false);
+  const rewardApplied = useReward && !!loyaltyCard && loyaltyCard.rewards_available > 0;
+  useEffect(() => {
+    if (!hairdresserId) return;
+    loyaltyService.cardFor(hairdresserId).then((card) => {
+      setLoyaltyCard(card);
+      setUseReward(!!card && card.rewards_available > 0);
+    });
+  }, [hairdresserId]);
 
   // Adresse et moment choisis sur l'accueil : pré-remplissent l'adresse à domicile et le créneau
   const [when, setWhen] = useState<BookingWhen>('later');
@@ -201,6 +214,7 @@ const BookingFormScreen = ({ navigation }: any) => {
         hairdresser_id: hairdresserId,
         hairstyle_id: selectedHairstyle.id,
         service_type: serviceType,
+        use_reward: rewardApplied,
         home_zone: atHome ? zoneId : undefined,
         scheduled_time: slot,
         location_address: place.address,
@@ -368,6 +382,15 @@ const BookingFormScreen = ({ navigation }: any) => {
           </Text>
         )}
 
+        {/* Carte de fidélité */}
+        {loyaltyCard && (loyaltyCard.enabled || loyaltyCard.rewards_available > 0) && (
+          <>
+            <SectionTitle title="Fidélité" />
+            <LoyaltyStampCard card={loyaltyCard} compact />
+            {loyaltyCard.rewards_available > 0 && <RewardToggle value={useReward} onChange={setUseReward} />}
+          </>
+        )}
+
         {/* Récapitulatif */}
         {selectedHairstyle && (
           <>
@@ -385,6 +408,12 @@ const BookingFormScreen = ({ navigation }: any) => {
                 <Text style={styles.summaryLabel}>Lieu</Text>
                 <Text style={styles.summaryValue} numberOfLines={1}>{serviceType === 'home' ? 'À domicile' : 'En salon'}</Text>
               </View>
+              {rewardApplied && (
+                <View style={styles.summaryItem}>
+                  <Text style={styles.summaryLabel}>Prix de la prestation</Text>
+                  <Text style={styles.summaryValue}>Offerte 🎁</Text>
+                </View>
+              )}
               {serviceType === 'home' && (
                 <View style={styles.summaryItem}>
                   <Text style={styles.summaryLabel}>Déplacement</Text>
@@ -402,7 +431,9 @@ const BookingFormScreen = ({ navigation }: any) => {
               <View style={[styles.summaryItem, styles.summaryTotal]}>
                 <Text style={styles.summaryLabel}>{serviceType === 'home' ? 'Total' : 'Prix'}</Text>
                 <Text style={styles.summaryPrice}>
-                  {selectedHairstyle.price === null
+                  {rewardApplied
+                    ? serviceType === 'home' && travelFee > 0 ? formatFcfa(travelFee) : 'Offert'
+                    : selectedHairstyle.price === null
                     ? 'Prix à confirmer'
                     : priceLabel(selectedHairstyle.price + (serviceType === 'home' ? travelFee : 0))}
                 </Text>

@@ -140,7 +140,7 @@ const openFromNotification = (data: PushData) => {
     navigationRef.navigate('BarberHome', { screen: 'ProRequests' });
     return true;
   }
-  if (data.type === 'booking_accepted' || data.type === 'booking_rejected') {
+  if (data.type === 'booking_accepted' || data.type === 'booking_rejected' || data.type === 'rating_request') {
     navigationRef.navigate('Main', { screen: 'Bookings' });
     return true;
   }

@@ -315,6 +315,7 @@ app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/hairstyles', hairstyleRoutes);
 app.use('/api/v1/salons', salonRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
+app.use('/api/v1/loyalty', require('./routes/loyalty.routes'));
 app.use('/api/v1/upload', uploadRoutes);
 if (debugRoutes) app.use('/api/v1/debug', debugRoutes);
 app.use('/api/v1/trending-hairstyles', trendingHairstylesRoutes);

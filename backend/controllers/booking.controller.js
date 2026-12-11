@@ -14,6 +14,19 @@ const BalanceTransaction = db.BalanceTransaction;
 const sequelize = db.sequelize;
 const geolocationService = require('../services/geolocation.service');
 const notificationService = require('../services/notification.service');
+const loyalty = require('../services/loyalty.service');
+const jwt = require('jsonwebtoken');
+
+// Client connecté qui réserve (jeton facultatif sur /bookings/public) : null si absent ou invalide
+const requestUserId = (req) => {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) return null;
+  try {
+    return jwt.verify(header.substring(7), process.env.JWT_SECRET).userId || null;
+  } catch {
+    return null;
+  }
+};
 
 // Nom du coiffeur pour les notifications du client
 const hairdresserName = async (hairdresser) => {
@@ -114,10 +127,14 @@ exports.createBookingPublic = async (req, res) => {
       latitude,
       longitude,
       scheduled_time,
-      client_id,
       hairdresser_id: directHairdresserId,
       salon_id,
     } = req.body;
+    // Le client connecté fait foi ; sinon l'identifiant envoyé par l'app (sans tampon de fidélité)
+    const authUserId = requestUserId(req);
+    const client_id = authUserId || req.body.client_id || null;
+    const client_verified = !!authUserId;
+    const useReward = req.body.use_reward === true || req.body.use_reward === 'true';
 
     // Vérifier que la coiffure existe
     const hairstyle = await Hairstyle.findByPk(hairstyle_id);
@@ -212,7 +229,28 @@ exports.createBookingPublic = async (req, res) => {
     }
 
     // Commission de la plateforme, déduite du solde du coiffeur à l'acceptation
-    const service_fee = parseFloat(service_type === 'home' ? process.env.HOME_SERVICE_FEE : process.env.RESERVATION_FEE) || 25;
+    let service_fee = parseFloat(service_type === 'home' ? process.env.HOME_SERVICE_FEE : process.env.RESERVATION_FEE) || 25;
+    let client_price = pricing.price == null ? null : Number(pricing.price) + travel_fee;
+
+    // Coupe offerte (carte de fidélité) : prestation gratuite, déplacement dû, pas de commission ;
+    // Scizz rembourse le coiffeur quand la prestation est terminée
+    let reward = null;
+    if (useReward) {
+      if (!client_verified || !hairdresser_id) {
+        await transaction.rollback();
+        return res.status(401).json({
+          success: false,
+          error: { code: 'LOGIN_REQUIRED', message: 'Connectez-vous pour utiliser votre coupe offerte.' }
+        });
+      }
+      reward = await loyalty.reserveReward(client_id, hairdresser_id, pricing.price, transaction);
+      if (reward.error) {
+        await transaction.rollback();
+        return res.status(400).json({ success: false, error: { code: 'NO_REWARD', message: reward.error } });
+      }
+      service_fee = 0;
+      client_price = travel_fee;
+    }
 
     // Créer la réservation
     const booking = await Booking.create({
@@ -223,8 +261,11 @@ exports.createBookingPublic = async (req, res) => {
       service_type,
       service_fee,
       // Total payé au coiffeur : prestation + déplacement (null si le prix reste à confirmer)
-      client_price: pricing.price == null ? null : Number(pricing.price) + travel_fee,
+      client_price,
       travel_fee,
+      client_verified,
+      loyalty_reward: !!reward,
+      loyalty_value: reward ? reward.value : 0,
       estimated_duration: pricing.duration,
       scheduled_time,
       location_address: homeAddress,
@@ -233,6 +274,7 @@ exports.createBookingPublic = async (req, res) => {
       status: 'pending',
       client_id
     }, { transaction });
+    if (reward) await loyalty.recordRewardUse(reward.card, booking, transaction);
 
     await transaction.commit();
 
@@ -266,7 +308,7 @@ exports.createBookingPublic = async (req, res) => {
       notificationService.sendPushNotification(
         hairdresserUserId,
         'Nouvelle réservation',
-        `${client_name || 'Un client'} réserve « ${hairstyle.name} » ${place}${when ? ` ${when}` : ''}. Acceptez ou refusez la demande.`,
+        `${client_name || 'Un client'} réserve « ${hairstyle.name} » ${place}${when ? ` ${when}` : ''}.${reward ? ' Coupe offerte (fidélité), remboursée par Scizz.' : ''} Acceptez ou refusez la demande.`,
         { type: 'new_booking', booking_id: booking.id }
       );
     }
@@ -566,9 +608,10 @@ exports.acceptBooking = async (req, res) => {
       });
     }
 
-    // Déduire les frais de service
+    // Déduire les frais de service (aucun pour une coupe offerte par la carte de fidélité)
     const newBalance = parseFloat(booking.hairdresser.balance) - parseFloat(booking.service_fee);
 
+    if (parseFloat(booking.service_fee) > 0) {
     await Hairdresser.update(
       { balance: newBalance },
       { 
@@ -588,6 +631,7 @@ exports.acceptBooking = async (req, res) => {
       description: `Frais de service - ${booking.service_type}`,
       status: 'approved'
     }, { transaction });
+    }
 
     // Mettre à jour la réservation
     await booking.update(
@@ -671,9 +715,9 @@ exports.rejectBooking = async (req, res) => {
       });
     }
 
-    await booking.update({
-      status: 'rejected',
-      cancellation_reason: reason
+    await sequelize.transaction(async (t) => {
+      await booking.update({ status: 'rejected', cancellation_reason: reason }, { transaction: t });
+      await loyalty.releaseReward(booking, t);
     });
 
     // Libérer le coiffeur
@@ -836,13 +880,16 @@ exports.completeBooking = async (req, res) => {
     const completedAt = new Date();
     const durationMinutes = Math.round((completedAt - booking.started_at) / 60000);
 
-    // Calculer les gains (exemple: 20000 XOF pour une prestation)
-    const earnings = 20000; // À calculer selon votre logique métier
+    // Gains : ce que paie le client, plus le remboursement Scizz d'une coupe offerte
+    const earnings = Math.round((Number(booking.client_price) || 0) + (booking.loyalty_reward ? Number(booking.loyalty_value) || 0 : 0));
 
     await booking.update({
       status: 'completed',
       completed_at: completedAt
     }, { transaction });
+
+    // Carte de fidélité : tampon, ou remboursement de la coupe offerte au coiffeur
+    const loyaltyResult = await loyalty.onBookingCompleted(booking, transaction);
 
     // Mettre à jour les stats du coiffeur
     await Hairdresser.update({
@@ -857,12 +904,23 @@ exports.completeBooking = async (req, res) => {
 
     await transaction.commit();
 
-    // Notifier le client pour évaluation
+    // Notifier le client : carte de fidélité et évaluation
     if (booking.client_id) {
+      const proName = await hairdresserName(booking.hairdresser);
+      let title = 'Prestation terminée';
+      let body = 'N\'oubliez pas d\'évaluer votre coiffeur !';
+      if (loyaltyResult.rewarded) {
+        title = 'Ta prochaine coupe est offerte 🎉';
+        body = `10 tampons chez ${proName} : ta prochaine coupe est offerte. Pense à noter ta prestation !`;
+      } else if (loyaltyResult.stamped) {
+        const left = loyalty.GOAL - loyaltyResult.card.stamps;
+        title = `+1 tampon chez ${proName} ✂️`;
+        body = `Tampon ${loyaltyResult.card.stamps}/${loyalty.GOAL} : encore ${left} coupe${left > 1 ? 's' : ''} avant ta coupe offerte. Pense à noter ta prestation !`;
+      }
       await notificationService.sendPushNotification(
         booking.client_id,
-        'Prestation terminée',
-        'N\'oubliez pas d\'évaluer votre coiffeur !',
+        title,
+        body,
         {
           type: 'rating_request',
           booking_id: booking.id
@@ -1278,10 +1336,29 @@ exports.cancelBooking = async (req, res) => {
       });
     }
 
-    await booking.update({
-      status: 'cancelled',
-      cancelled_at: new Date(),
-      cancellation_reason: reason
+    // Seuls le client de la réservation et son coiffeur peuvent l'annuler
+    const isClient = booking.client_id && booking.client_id === req.userId;
+    const isHairdresser = booking.hairdresser && booking.hairdresser.user_id === req.userId;
+    if (!isClient && !isHairdresser) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'BOOKING_NOT_FOUND', message: 'Réservation introuvable' }
+      });
+    }
+    if (['completed', 'cancelled', 'rejected'].includes(booking.status)) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_STATUS', message: 'Cette réservation ne peut plus être annulée' }
+      });
+    }
+
+    await sequelize.transaction(async (t) => {
+      await booking.update({
+        status: 'cancelled',
+        cancelled_at: new Date(),
+        cancellation_reason: reason
+      }, { transaction: t });
+      await loyalty.releaseReward(booking, t);
     });
 
     // Libérer le coiffeur

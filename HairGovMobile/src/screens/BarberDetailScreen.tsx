@@ -12,6 +12,8 @@ import { StackNavigationProp } from '@react-navigation/stack';
 import { API_URL } from '../config/constants';
 import { AppImage } from '../components/AppImage';
 import { FavoriteButton } from '../components/FavoriteButton';
+import { LoyaltyStampCard } from '../components/LoyaltyStampCard';
+import { LoyaltyCardData, loyaltyService } from '../services/loyalty';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import {
   Screen, ScreenHeader, Button, Card, SectionTitle, Badge, Stars, Loading, EmptyState, ListGroup, ListRow,
@@ -70,6 +72,11 @@ const BarberDetailScreen = () => {
   const [loading, setLoading] = useState(true);
   const [barber, setBarber] = useState<HairdresserDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loyaltyCard, setLoyaltyCard] = useState<LoyaltyCardData | null>(null);
+  // Carte de fidélité du client connecté (rien pour un invité ou un coiffeur)
+  useEffect(() => {
+    if (barber?.id) loyaltyService.cardFor(barber.id).then(setLoyaltyCard);
+  }, [barber?.id]);
 
   useEffect(() => {
     if (!barberId) { navigation.goBack(); return; }
@@ -209,6 +216,14 @@ const BarberDetailScreen = () => {
             </View>
           ))}
         </Card>
+
+        {/* Carte de fidélité du client chez ce coiffeur */}
+        {loyaltyCard && (loyaltyCard.enabled || loyaltyCard.rewards_available > 0) && (
+          <>
+            <SectionTitle title="Ma carte de fidélité" />
+            <LoyaltyStampCard card={loyaltyCard} />
+          </>
+        )}
 
         {/* Note */}
         <SectionTitle title="Avis clients" />

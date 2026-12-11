@@ -16,6 +16,9 @@ export interface ProBooking {
   latitude?: number | string | null;
   longitude?: number | string | null;
   travel_fee?: number | string | null;
+  // Coupe offerte par la carte de fidélité : loyalty_value remboursé par Scizz à la fin
+  loyalty_reward?: boolean;
+  loyalty_value?: number | null;
   estimated_duration?: number | null;
   scheduled_time?: string | null;
   created_at: string;
@@ -87,7 +90,7 @@ export type EntryKind = 'income' | 'expense';
 export interface AccountLine {
   id: string;
   /** manual : saisie du coiffeur ; app : rendez-vous terminé ; commission : frais Scizz */
-  source: 'manual' | 'app' | 'commission';
+  source: 'manual' | 'app' | 'commission' | 'scizz_refund';
   kind: EntryKind;
   amount: number;
   amount_unknown?: boolean;

@@ -21,6 +21,8 @@ import { BookingWhen, getBookingWhen, getClientPlace } from '../services/clientP
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { API_URL } from '../config/constants';
+import { LoyaltyCardData, authHeader, loyaltyService } from '../services/loyalty';
+import { LoyaltyStampCard, RewardToggle } from '../components/LoyaltyStampCard';
 import {
   Screen, ScreenHeader, Button, Card, SectionTitle, EmptyState, Loading,
 } from '../components/kit';
@@ -83,6 +85,16 @@ export default function HairdresserBookingScreen() {
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [clientId, setClientId] = useState<string | null>(null);
+  // Carte de fidélité chez ce coiffeur ; coupe offerte appliquée par défaut si disponible
+  const [loyaltyCard, setLoyaltyCard] = useState<LoyaltyCardData | null>(null);
+  const [useReward, setUseReward] = useState(false);
+  const rewardApplied = useReward && !!loyaltyCard && loyaltyCard.rewards_available > 0;
+  useEffect(() => {
+    loyaltyService.cardFor(hairdresserId).then((card) => {
+      setLoyaltyCard(card);
+      setUseReward(!!card && card.rewards_available > 0);
+    });
+  }, [hairdresserId]);
 
   useEffect(() => {
     fetchHairstyles();
@@ -183,6 +195,7 @@ export default function HairdresserBookingScreen() {
         client_phone: clientPhone,
         hairstyle_id: selectedHairstyle.id,
         service_type: serviceType,
+        use_reward: rewardApplied,
         home_zone: serviceType === 'home' ? zoneId : undefined,
         scheduled_time: slot,
         location_address: serviceType === 'home' ? address.trim() : `Salon de ${hairdresserName}`,
@@ -193,7 +206,8 @@ export default function HairdresserBookingScreen() {
 
       const response = await fetch(`${API_URL}/bookings/public`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // Connecté : le serveur reconnaît le client (tampon de fidélité, coupe offerte)
+        headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
         body: JSON.stringify(bookingData),
       });
 
@@ -313,6 +327,15 @@ export default function HairdresserBookingScreen() {
           <Text style={type.secondary}>Choisissez d’abord une prestation pour voir les créneaux disponibles.</Text>
         )}
 
+        {/* Carte de fidélité */}
+        {loyaltyCard && (loyaltyCard.enabled || loyaltyCard.rewards_available > 0) && (
+          <>
+            <SectionTitle title="Fidélité" />
+            <LoyaltyStampCard card={loyaltyCard} compact />
+            {loyaltyCard.rewards_available > 0 && <RewardToggle value={useReward} onChange={setUseReward} />}
+          </>
+        )}
+
         {/* Récapitulatif */}
         {selectedHairstyle && (
           <>
@@ -323,9 +346,13 @@ export default function HairdresserBookingScreen() {
               <SummaryRow label="Lieu" value={serviceType === 'home' ? 'À domicile' : 'En salon'} />
               <SummaryRow label="Rendez-vous" value={slot ? slotLabel(slot) : 'À choisir'} />
               <SummaryRow label="Durée estimée" value={`${selectedHairstyle.duration} min`} />
+              {(serviceType === 'home' || rewardApplied) && (
+                <>
+                  <SummaryRow label="Prix de la prestation" value={rewardApplied ? 'Offerte 🎁' : priceLabel(selectedHairstyle.price)} />
+                </>
+              )}
               {serviceType === 'home' && (
                 <>
-                  <SummaryRow label="Prix de la prestation" value={priceLabel(selectedHairstyle.price)} />
                   <SummaryRow label="Déplacement" value={travelFeeOf(homeService, zoneId) === null ? 'Selon votre commune' : travelFee > 0 ? formatPrice(travelFee) : 'Offert'} />
                 </>
               )}
@@ -333,13 +360,17 @@ export default function HairdresserBookingScreen() {
               <View style={[styles.summaryRow, { marginBottom: 0, marginTop: 4 }]}>
                 <Text style={type.headline}>Total</Text>
                 <Text style={styles.summaryTotal}>
-                  {selectedHairstyle.price === null
+                  {rewardApplied
+                    ? serviceType === 'home' && travelFee > 0 ? formatPrice(travelFee) : 'Offert'
+                    : selectedHairstyle.price === null
                     ? 'Prix à confirmer'
                     : formatPrice(selectedHairstyle.price + (serviceType === 'home' ? travelFee : 0))}
                 </Text>
               </View>
               <Text style={[type.caption, { marginTop: 8 }]}>
-                {serviceType === 'home'
+                {rewardApplied
+                  ? 'Coupe offerte par votre carte de fidélité.'
+                  : serviceType === 'home'
                   ? 'Réglé directement au coiffeur, déplacement compris.'
                   : 'Réglé directement au coiffeur, sans frais supplémentaires.'}
               </Text>

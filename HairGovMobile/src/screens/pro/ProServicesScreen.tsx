@@ -12,6 +12,7 @@ import api from '../../api';
 import { proService, ProService, HomeServiceSettings, formatFcfa } from '../../services/pro.service';
 import { Button, Card, EmptyState, ErrorBox, Loading } from '../../components/kit';
 import HomeZonesEditor from '../../components/HomeZonesEditor';
+import { LoyaltySettings, loyaltyService } from '../../services/loyalty';
 import { ui, radius, type } from '../../theme/ui';
 
 type Hairstyle = { id: string; name: string; category?: string | null; estimated_duration?: number; is_active?: boolean };
@@ -41,6 +42,19 @@ export default function ProServicesScreen() {
   const [saving, setSaving] = useState(false);
   const [home, setHome] = useState<HomeServiceSettings>({ offered: false, fee: 0, zones: [] });
   const [feeText, setFeeText] = useState('0');
+  // Carte de fidélité : activée par défaut, coupe offerte remboursée par Scizz
+  const [loyalty, setLoyalty] = useState<LoyaltySettings | null>(null);
+  useFocusEffect(useCallback(() => { loyaltyService.settings().then(setLoyalty).catch(() => {}); }, []));
+  const toggleLoyalty = async (enabled: boolean) => {
+    const previous = loyalty;
+    if (previous) setLoyalty({ ...previous, enabled });
+    try {
+      setLoyalty(await loyaltyService.setEnabled(enabled));
+    } catch {
+      setLoyalty(previous);
+      Alert.alert('Enregistrement impossible', 'Vérifiez votre connexion et réessayez.');
+    }
+  };
 
   const load = useCallback(async () => {
     setError(null);
@@ -229,6 +243,34 @@ export default function ProServicesScreen() {
                   <Text style={styles.currency}>FCFA</Text>
                 </View>
               </View>
+            )}
+          </Card>
+        )}
+
+        {!error && loyalty && (
+          <Card style={styles.homeCard}>
+            <View style={styles.row}>
+              <View style={styles.homeIcon}><Ionicons name="gift-outline" size={20} color={ui.primary} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={type.headline}>Carte de fidélité</Text>
+                <Text style={[type.secondary, { marginTop: 2 }]}>
+                  {loyalty.enabled
+                    ? `Chaque coupe = 1 tampon. Au ${loyalty.goal}e, la coupe suivante est offerte au client et remboursée par Scizz.`
+                    : 'En pause : vos clients ne gagnent plus de tampons chez vous.'}
+                </Text>
+              </View>
+              <Switch
+                value={loyalty.enabled}
+                onValueChange={toggleLoyalty}
+                trackColor={{ false: ui.track, true: ui.primary }}
+                thumbColor={ui.white}
+              />
+            </View>
+            {loyalty.clients > 0 && (
+              <Text style={[type.caption, { marginTop: 12 }]}>
+                {loyalty.clients} client{loyalty.clients > 1 ? 's' : ''} avec une carte
+                {loyalty.rewards_pending > 0 ? ` · ${loyalty.rewards_pending} coupe${loyalty.rewards_pending > 1 ? 's' : ''} offerte${loyalty.rewards_pending > 1 ? 's' : ''} à venir` : ''}
+              </Text>
             )}
           </Card>
         )}

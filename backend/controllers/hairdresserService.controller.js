@@ -93,7 +93,7 @@ exports.listMine = async (req, res) => {
       include: [{ model: Hairstyle, as: 'hairstyle', attributes: HAIRSTYLE_ATTRS }],
       order: [['created_at', 'ASC']],
     });
-    res.json({ success: true, data: { services: services.map(serialize), home_service: homeService(hairdresser) } });
+    res.json({ success: true, data: { services: services.map(serialize), home_service: homeService(hairdresser), loyalty: { enabled: hairdresser.loyalty_enabled !== false, goal: 10 } } });
   } catch (error) {
     console.error('List services error:', error);
     fail(res, 500, 'SERVICES_ERROR', 'Impossible de charger vos prestations.');
@@ -222,7 +222,7 @@ exports.listPublic = async (req, res) => {
   try {
     const hairdresser = await Hairdresser.findOne({
       where: { id: req.params.id, registration_status: 'approved' },
-      attributes: ['id', 'offers_home_service', 'home_service_fee', 'home_service_zones'],
+      attributes: ['id', 'offers_home_service', 'home_service_fee', 'home_service_zones', 'loyalty_enabled'],
     });
     if (!hairdresser) return fail(res, 404, 'HAIRDRESSER_NOT_FOUND', 'Coiffeur introuvable.');
     const services = await HairdresserService.findAll({
@@ -230,7 +230,7 @@ exports.listPublic = async (req, res) => {
       include: [{ model: Hairstyle, as: 'hairstyle', attributes: HAIRSTYLE_ATTRS }],
       order: [['price', 'ASC']],
     });
-    res.json({ success: true, data: { services: services.map(serialize), home_service: homeService(hairdresser) } });
+    res.json({ success: true, data: { services: services.map(serialize), home_service: homeService(hairdresser), loyalty: { enabled: hairdresser.loyalty_enabled !== false, goal: 10 } } });
   } catch (error) {
     console.error('Public services error:', error);
     fail(res, 500, 'SERVICES_ERROR', 'Impossible de charger les prestations.');

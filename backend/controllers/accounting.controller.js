@@ -48,7 +48,7 @@ const serializeEntry = (e) => ({
 
 /** Toutes les lignes de la période : saisies, rendez-vous terminés, commissions */
 const collectLines = async (hairdresserId, period) => {
-  const [entries, bookings, deductions] = await Promise.all([
+  const [entries, bookings, deductions, refunds] = await Promise.all([
     AccountEntry.findAll({
       where: { hairdresser_id: hairdresserId, entry_date: { [Op.between]: [period.from, period.to] } },
     }),
@@ -61,13 +61,22 @@ const collectLines = async (hairdresserId, period) => {
           { completed_at: null, scheduled_time: { [Op.gte]: period.start, [Op.lt]: period.end } },
         ],
       },
-      attributes: ['id', 'client_name', 'client_price', 'travel_fee', 'service_type', 'completed_at', 'scheduled_time', 'updated_at'],
+      attributes: ['id', 'client_name', 'client_price', 'travel_fee', 'service_type', 'completed_at', 'scheduled_time', 'updated_at', 'loyalty_reward'],
       include: [{ model: Hairstyle, as: 'hairstyle', attributes: ['name'] }],
     }),
     BalanceTransaction.findAll({
       where: {
         hairdresser_id: hairdresserId,
         transaction_type: 'deduction',
+        created_at: { [Op.gte]: period.start, [Op.lt]: period.end },
+      },
+      attributes: ['id', 'amount', 'description', 'created_at'],
+    }),
+    // Coupes offertes par la carte de fidélité, remboursées par Scizz sur le solde
+    BalanceTransaction.findAll({
+      where: {
+        hairdresser_id: hairdresserId,
+        transaction_type: 'bonus',
         created_at: { [Op.gte]: period.start, [Op.lt]: period.end },
       },
       attributes: ['id', 'amount', 'description', 'created_at'],
@@ -85,7 +94,8 @@ const collectLines = async (hairdresserId, period) => {
         amount: known ? Math.round(Number(b.client_price)) : 0,
         amount_unknown: !known,
         category: 'service',
-        label: [b.hairstyle?.name, b.client_name].filter(Boolean).join(' · ') || 'Rendez-vous Scizz',
+        label: [b.hairstyle?.name, b.client_name, b.loyalty_reward ? 'coupe offerte' : null].filter(Boolean).join(' · ') || 'Rendez-vous Scizz',
+        loyalty_reward: !!b.loyalty_reward,
         payment_method: null,
         travel_fee: Math.round(Number(b.travel_fee) || 0),
         service_type: b.service_type,
@@ -100,6 +110,17 @@ const collectLines = async (hairdresserId, period) => {
       amount: Math.round(Math.abs(Number(t.amount) || 0)),
       category: 'commission',
       label: 'Commission Scizz',
+      payment_method: null,
+      entry_date: ymd(t.created_at),
+      editable: false,
+    })),
+    ...refunds.map((t) => ({
+      id: t.id,
+      source: 'scizz_refund',
+      kind: 'income',
+      amount: Math.round(Math.abs(Number(t.amount) || 0)),
+      category: 'service',
+      label: 'Coupe offerte remboursée par Scizz',
       payment_method: null,
       entry_date: ymd(t.created_at),
       editable: false,
@@ -149,7 +170,12 @@ const summarize = (lines, period) => {
     to: period.to,
     income: {
       total: incomeTotal,
-      app: { total: total(app), count: app.length, unpriced: app.filter((l) => l.amount_unknown).length },
+      // Rendez-vous Scizz, remboursements des coupes offertes compris (comptés dans le total, pas dans le nombre)
+      app: {
+        total: total(app) + total(incomes.filter((l) => l.source === 'scizz_refund')),
+        count: app.length,
+        unpriced: app.filter((l) => l.amount_unknown).length,
+      },
       manual: { total: total(manual), count: manual.length },
       by_category: sumBy(incomes, (l) => l.category).map(({ key, total: t }) => ({ category: key, total: t })),
     },

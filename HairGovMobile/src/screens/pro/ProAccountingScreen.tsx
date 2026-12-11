@@ -383,7 +383,7 @@ export default function ProAccountingScreen() {
                           onPress={() => openEdit(l)}
                         >
                           <View style={[styles.lineIcon, { backgroundColor: income ? ui.successSoft : ui.dangerSoft }]}>
-                            <Ionicons name={l.source === 'app' ? 'calendar-outline' : info.icon} size={18} color={income ? ui.success : ui.danger} />
+                            <Ionicons name={l.source === 'app' ? 'calendar-outline' : l.source === 'scizz_refund' ? 'gift-outline' : info.icon} size={18} color={income ? ui.success : ui.danger} />
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={type.headline} numberOfLines={1}>{l.label || info.label}</Text>
@@ -392,6 +392,8 @@ export default function ProAccountingScreen() {
                                 ? `Rendez-vous Scizz${l.travel_fee ? ` · dont ${fcfa(l.travel_fee)} de déplacement` : ''}`
                                 : l.source === 'commission'
                                   ? 'Prélevée sur votre solde'
+                                  : l.source === 'scizz_refund'
+                                  ? 'Carte de fidélité · versé sur votre solde'
                                   : [info.label, methodLabel(l.payment_method)].filter(Boolean).join(' · ')}
                             </Text>
                           </View>

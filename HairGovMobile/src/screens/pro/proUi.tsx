@@ -118,7 +118,14 @@ export const BookingCard = ({ booking, children }: { booking: ProBooking; childr
           <Ionicons name={booking.service_type === 'home' ? 'home-outline' : 'storefront-outline'} size={16} color={ui.muted} />
           <Text style={styles.metaText}>{booking.service_type === 'home' ? 'À domicile' : 'En salon'}</Text>
         </View>
-        {booking.client_price != null && (
+        {booking.loyalty_reward ? (
+          <View style={styles.metaItem}>
+            <Ionicons name="gift-outline" size={16} color={ui.primary} />
+            <Text style={[styles.metaText, { color: ui.primary, fontWeight: '700' }]}>
+              Coupe offerte{booking.loyalty_value ? ` · ${formatFcfa(booking.loyalty_value)} remboursés par Scizz` : ''}
+            </Text>
+          </View>
+        ) : booking.client_price != null && (
           <View style={styles.metaItem}>
             <Ionicons name="cash-outline" size={16} color={ui.muted} />
             <Text style={styles.metaText}>{formatFcfa(booking.client_price)}</Text>
