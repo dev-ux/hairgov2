@@ -100,8 +100,26 @@ const BookingFormScreen = ({ navigation }: any) => {
     longitude: salon.longitude,
   });
 
+  // Client connecté : nom et téléphone repris de son compte, sans les ressaisir
+  const [knownClient, setKnownClient] = useState(false);
   useEffect(() => {
     fetchHairstyles();
+    (async () => {
+      try {
+        const [token, raw] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEYS.USER_TOKEN),
+          AsyncStorage.getItem(STORAGE_KEYS.USER_DATA),
+        ]);
+        const u = raw ? JSON.parse(raw) : null;
+        if (!token || !u || u.user_type === 'guest') return;
+        setFormData((prev) => ({
+          ...prev,
+          client_name: prev.client_name || u.full_name || '',
+          client_phone: prev.client_phone || u.phone || '',
+        }));
+        setKnownClient(!!u.full_name?.trim() && !!u.phone?.trim());
+      } catch { /* formulaire affiché */ }
+    })();
   }, []);
 
   const fetchHairstyles = async () => {
@@ -312,7 +330,8 @@ const BookingFormScreen = ({ navigation }: any) => {
           </>
         )}
 
-        {/* Client */}
+        {/* Client : demandé seulement s'il n'est pas connu (invité, compte incomplet) */}
+        {!knownClient && (<>
         <SectionTitle title="Vos informations" />
         <TextField
           label="Nom complet"
@@ -330,6 +349,7 @@ const BookingFormScreen = ({ navigation }: any) => {
           placeholder="Votre numéro"
           keyboardType="phone-pad"
         />
+        </>)}
 
         {/* Prestation */}
         <SectionTitle title="Choisir une prestation" />
