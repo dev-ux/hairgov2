@@ -653,8 +653,23 @@ exports.getMe = async (req, res) => {
  */
 exports.updateFCMToken = async (req, res) => {
   try {
-    const { fcm_token } = req.body;
+    // Jeton Expo de l'appareil (ExponentPushToken[...]) ; null pour ne plus recevoir de notifications
+    const raw = req.body.fcm_token ?? req.body.push_token ?? null;
+    const fcm_token = raw == null || raw === '' ? null : String(raw).trim();
+    if (fcm_token && !require('../services/notification.service').isExpoToken(fcm_token)) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_PUSH_TOKEN', message: 'Jeton de notification invalide' }
+      });
+    }
 
+    // Un téléphone ne reçoit que les notifications du dernier compte connecté dessus
+    if (fcm_token) {
+      await User.update(
+        { fcm_token: null },
+        { where: { fcm_token, id: { [require('sequelize').Op.ne]: req.userId } } }
+      );
+    }
     await User.update(
       { fcm_token },
       { where: { id: req.userId } }

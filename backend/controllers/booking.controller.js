@@ -15,6 +15,24 @@ const sequelize = db.sequelize;
 const geolocationService = require('../services/geolocation.service');
 const notificationService = require('../services/notification.service');
 
+// Nom du coiffeur pour les notifications du client
+const hairdresserName = async (hairdresser) => {
+  if (!hairdresser?.user_id) return 'Votre coiffeur';
+  const user = await User.findByPk(hairdresser.user_id, { attributes: ['full_name'] }).catch(() => null);
+  return user?.full_name || 'Votre coiffeur';
+};
+
+// Date lisible pour les notifications (heure d'Abidjan), ex. « mardi 16 déc. à 14h30 »
+const formatWhen = (date) => {
+  if (!date) return null;
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return null;
+  const tz = { timeZone: 'Africa/Abidjan' };
+  const day = d.toLocaleDateString('fr-FR', { ...tz, weekday: 'long', day: 'numeric', month: 'short' });
+  const time = d.toLocaleTimeString('fr-FR', { ...tz, hour: '2-digit', minute: '2-digit' }).replace(':', 'h');
+  return `${day} à ${time}`;
+};
+
 // Récupérer toutes les réservations publiquement (pour développement)
 exports.findAllPublic = async (req, res) => {
   try {
@@ -239,6 +257,19 @@ exports.createBookingPublic = async (req, res) => {
         }
       ]
     });
+
+    // Prévenir le coiffeur de la nouvelle demande
+    const hairdresserUserId = createdBooking?.hairdresser?.user?.id;
+    if (hairdresserUserId) {
+      const when = formatWhen(scheduled_time);
+      const place = service_type === 'home' ? 'à domicile' : 'au salon';
+      notificationService.sendPushNotification(
+        hairdresserUserId,
+        'Nouvelle réservation',
+        `${client_name || 'Un client'} réserve « ${hairstyle.name} » ${place}${when ? ` ${when}` : ''}. Acceptez ou refusez la demande.`,
+        { type: 'new_booking', booking_id: booking.id }
+      );
+    }
 
     res.status(201).json({
       success: true,
@@ -568,10 +599,12 @@ exports.acceptBooking = async (req, res) => {
 
     // Notifier le client
     if (booking.client_id) {
+      const proName = await hairdresserName(booking.hairdresser);
+      const when = formatWhen(booking.scheduled_time);
       await notificationService.sendPushNotification(
         booking.client_id,
-        'Réservation acceptée',
-        'Votre coiffeur arrive bientôt !',
+        'Rendez-vous confirmé ✅',
+        `${proName} a accepté votre rendez-vous${when ? ` du ${when}` : ''}.${booking.service_type === 'home' ? ' Il viendra à votre adresse.' : ''}`,
         {
           type: 'booking_accepted',
           booking_id: booking.id
@@ -654,10 +687,12 @@ exports.rejectBooking = async (req, res) => {
 
     // Notifier le client
     if (booking.client_id) {
+      const proName = await hairdresserName(booking.hairdresser);
+      const when = formatWhen(booking.scheduled_time);
       await notificationService.sendPushNotification(
         booking.client_id,
-        'Réservation rejetée',
-        'Le coiffeur n\'est pas disponible. Recherche d\'une alternative...',
+        'Rendez-vous refusé',
+        `${proName} n'est pas disponible${when ? ` le ${when}` : ''}. Choisissez un autre créneau ou un autre coiffeur dans Scizz.`,
         {
           type: 'booking_rejected',
           booking_id: booking.id

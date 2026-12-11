@@ -42,3 +42,8 @@ yarn-error.*
 
 # visuels App Store (captures, en-tête) — générés localement
 /store-assets
+
+# Firebase (Android push) : fourni aux builds par la variable de fichier EAS GOOGLE_SERVICES_JSON
+google-services.json
+# Clés privées Firebase (compte de service) : jamais dans le dépôt
+*firebase-adminsdk*.json

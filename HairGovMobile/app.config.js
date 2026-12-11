@@ -15,6 +15,12 @@ export default {
         },
       ],
       "@react-native-community/datetimepicker",
+      [
+        "expo-notifications",
+        {
+          color: "#6C63FF",
+        },
+      ],
       "expo-status-bar",
       "expo-font",
       [
@@ -40,6 +46,9 @@ export default {
       },
       icon: "./assets/icon.png",
       package: "com.marvinj0r.scizz",
+      // Firebase Cloud Messaging (notifications push Android). Sur EAS : variable de fichier
+      // GOOGLE_SERVICES_JSON ; en local : le fichier google-services.json (non versionné).
+      googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
       permissions: [
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION",

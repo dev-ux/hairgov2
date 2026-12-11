@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthService } from '../services/auth.service';
+import { registerForPush, unregisterPush, setPushSignedIn, flushPendingNotification } from '../services/push';
 
 interface User {
   id: string;
@@ -61,6 +62,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     initialize();
   }, []);
+
+  // Notifications push : jeton enregistré pour chaque compte connecté (pas les invités)
+  const pushUserId = user && user.user_type !== 'guest' ? user.id : null;
+  useEffect(() => {
+    setPushSignedIn(!!pushUserId);
+    if (!pushUserId) return;
+    registerForPush();
+    // Laisser l'écran d'accueil du compte s'afficher avant d'ouvrir la notification touchée
+    const timer = setTimeout(flushPendingNotification, 600);
+    return () => clearTimeout(timer);
+  }, [pushUserId]);
 
   const login = async (phone: string, password: string) => {
     try {
@@ -259,6 +271,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const logout = async () => {
     try {
       setIsLoading(true);
+      await unregisterPush();
       await AuthService.logout();
       setUser(null);
     } catch (error) {

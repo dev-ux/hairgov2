@@ -1,65 +1,78 @@
 // services/notification.service.js
+// Notifications push via le service Expo (https://exp.host) : l'app enregistre son jeton Expo
+// (champ users.fcm_token), le serveur l'appelle. Aucune clé n'est nécessaire côté serveur :
+// Expo relaie vers Apple (APNs) et Google (FCM) avec les identifiants du projet EAS.
 const { Op } = require('sequelize');
 const { User, Notification } = require('../models');
 
-let admin = null;
-try {
-  // Essayer d'importer Firebase Admin s'il est configuré
-  const firebaseAdmin = require('firebase-admin');
-  const serviceAccount = require('../config/firebase-service-account.json');
-  
-  if (!firebaseAdmin.apps.length) {
-    admin = firebaseAdmin.initializeApp({
-      credential: firebaseAdmin.credential.cert(serviceAccount)
-    });
-  } else {
-    admin = firebaseAdmin;
-  }
-  console.log('Firebase Admin initialisé avec succès');
-} catch (error) {
-  console.warn('Firebase Admin non configuré. Les notifications push seront désactivées.');
-  console.warn('Pour activer les notifications, configurez Firebase Admin avec un fichier firebase-service-account.json valide.');
-}
+const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+
+const isExpoToken = (token) =>
+  typeof token === 'string' && /^(ExponentPushToken|ExpoPushToken)\[[^\]]+\]$/.test(token);
 
 /**
- * Envoyer une notification push
+ * Envoie les messages à Expo (100 au maximum par appel) et oublie les jetons d'appareils
+ * désinstallés. Ne lève jamais d'erreur : une notification ne doit pas faire échouer l'action.
+ */
+const sendToExpo = async (messages) => {
+  const tickets = [];
+  for (let i = 0; i < messages.length; i += 100) {
+    const chunk = messages.slice(i, i + 100);
+    try {
+      const res = await fetch(EXPO_PUSH_URL, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(chunk),
+        signal: AbortSignal.timeout(10000),
+      });
+      const json = await res.json().catch(() => ({}));
+      const data = Array.isArray(json.data) ? json.data : [];
+      for (let j = 0; j < chunk.length; j++) {
+        const ticket = data[j];
+        tickets.push(ticket || { status: 'error', message: `HTTP ${res.status}` });
+        if (ticket && ticket.status === 'error') {
+          console.warn('Push refusée par Expo:', ticket.message);
+          if (ticket.details && ticket.details.error === 'DeviceNotRegistered') {
+            await User.update({ fcm_token: null }, { where: { fcm_token: chunk[j].to } }).catch(() => {});
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Envoi des notifications push impossible:', error.message);
+    }
+  }
+  return tickets;
+};
+
+const buildMessage = (token, title, body, data) => ({
+  to: token,
+  title,
+  body,
+  data,
+  sound: 'default',
+  priority: 'high',
+  channelId: 'default',
+});
+
+/** Enregistre la notification dans l'historique de l'utilisateur, même sans téléphone joignable */
+const saveNotification = (userId, title, body, data) =>
+  Notification.create({ user_id: userId, title, body, type: data.type || 'general', data, is_read: false })
+    .catch((error) => console.error('Enregistrement de la notification impossible:', error.message));
+
+/**
+ * Envoyer une notification push à un utilisateur
  */
 const sendPushNotification = async (userId, title, body, data = {}) => {
   try {
-    if (!admin) {
-      console.log('Notification non envoyée: Firebase Admin non configuré');
-      return null;
-    }
-    
-    const user = await User.findByPk(userId);
-    if (!user || !user.fcm_token) return null;
-
-    const message = {
-      notification: { title, body },
-      data: {
-        ...data,
-        click_action: 'FLUTTER_NOTIFICATION_CLICK',
-        sound: 'default'
-      },
-      token: user.fcm_token
-    };
-
-    const response = await admin.messaging().send(message);
-    
-    // Enregistrer la notification dans la base de données
-    await Notification.create({
-      user_id: userId,
-      title,
-      message: body,
-      type: data.type || 'general',
-      data: JSON.stringify(data),
-      is_read: false
-    });
-
-    return response;
+    if (!userId) return null;
+    await saveNotification(userId, title, body, data);
+    const user = await User.findByPk(userId, { attributes: ['id', 'fcm_token'] });
+    if (!user || !isExpoToken(user.fcm_token)) return null;
+    const [ticket] = await sendToExpo([buildMessage(user.fcm_token, title, body, data)]);
+    return ticket || null;
   } catch (error) {
-    console.error('Error sending push notification:', error);
-    throw error;
+    console.error('Error sending push notification:', error.message);
+    return null;
   }
 };
 
@@ -68,53 +81,19 @@ const sendPushNotification = async (userId, title, body, data = {}) => {
  */
 const sendBulkPushNotification = async (userIds, title, body, data = {}) => {
   try {
+    if (!Array.isArray(userIds) || userIds.length === 0) return [];
+    await Promise.all(userIds.map((id) => saveNotification(id, title, body, data)));
     const users = await User.findAll({
-      where: {
-        id: userIds,
-        fcm_token: { [Op.ne]: null }
-      }
+      where: { id: userIds, fcm_token: { [Op.ne]: null } },
+      attributes: ['id', 'fcm_token'],
     });
-
-    if (users.length === 0) return [];
-
-    const messages = users.map(user => ({
-      notification: { title, body },
-      data: {
-        ...data,
-        click_action: 'FLUTTER_NOTIFICATION_CLICK',
-        sound: 'default'
-      },
-      token: user.fcm_token
-    }));
-
-    const responses = await Promise.all(
-      messages.map(message => 
-        admin.messaging().send(message).catch(error => ({
-          success: false,
-          userId: userIds[messages.indexOf(message)],
-          error: error.message
-        }))
-      )
-    );
-
-    // Enregistrer les notifications dans la base de données
-    const notifications = users.map(user => ({
-      user_id: user.id,
-      title,
-      message: body,
-      type: data.type || 'general',
-      data: JSON.stringify(data),
-      is_read: false,
-      created_at: new Date(),
-      updated_at: new Date()
-    }));
-
-    await Notification.bulkCreate(notifications);
-
-    return responses;
+    const messages = users
+      .filter((u) => isExpoToken(u.fcm_token))
+      .map((u) => buildMessage(u.fcm_token, title, body, data));
+    return messages.length ? sendToExpo(messages) : [];
   } catch (error) {
-    console.error('Error sending bulk push notifications:', error);
-    throw error;
+    console.error('Error sending bulk push notifications:', error.message);
+    return [];
   }
 };
 
@@ -122,56 +101,42 @@ const sendBulkPushNotification = async (userIds, title, body, data = {}) => {
  * Marquer une notification comme lue
  */
 const markAsRead = async (notificationId, userId) => {
-  try {
-    const notification = await Notification.findOne({
-      where: { id: notificationId, user_id: userId }
-    });
-
-    if (!notification) {
-      throw new Error('Notification non trouvée');
-    }
-
-    notification.is_read = true;
-    await notification.save();
-
-    return notification;
-  } catch (error) {
-    console.error('Error marking notification as read:', error);
-    throw error;
+  const notification = await Notification.findOne({
+    where: { id: notificationId, user_id: userId }
+  });
+  if (!notification) {
+    throw new Error('Notification non trouvée');
   }
+  notification.is_read = true;
+  await notification.save();
+  return notification;
 };
 
 /**
  * Récupérer les notifications d'un utilisateur
  */
 const getUserNotifications = async (userId, page = 1, limit = 20) => {
-  try {
-    const offset = (page - 1) * limit;
-    
-    const { count, rows } = await Notification.findAndCountAll({
-      where: { user_id: userId },
-      order: [['created_at', 'DESC']],
-      limit,
-      offset
-    });
-
-    return {
-      notifications: rows,
-      pagination: {
-        total: count,
-        page,
-        totalPages: Math.ceil(count / limit)
-      }
-    };
-  } catch (error) {
-    console.error('Error fetching user notifications:', error);
-    throw error;
-  }
+  const offset = (page - 1) * limit;
+  const { count, rows } = await Notification.findAndCountAll({
+    where: { user_id: userId },
+    order: [['sent_at', 'DESC']],
+    limit,
+    offset
+  });
+  return {
+    notifications: rows,
+    pagination: {
+      total: count,
+      page,
+      totalPages: Math.ceil(count / limit)
+    }
+  };
 };
 
 module.exports = {
   sendPushNotification,
   sendBulkPushNotification,
   markAsRead,
-  getUserNotifications
+  getUserNotifications,
+  isExpoToken,
 };
